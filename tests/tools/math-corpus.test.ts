@@ -52,11 +52,14 @@ describe('math real-corpus check', () => {
       const list = join(dir, 'formulas.json')
       await writeFile(list, JSON.stringify(formulas.map(({ drawn, display }) => ({ source: drawn, display }))))
       const electron = require('electron') as unknown as string
+      // Removed, not emptied: an empty ELECTRON_RUN_AS_NODE still counts on Windows.
+      const env = { ...process.env }
+      for (const key of Object.keys(env)) if (key.toUpperCase() === 'ELECTRON_RUN_AS_NODE') delete env[key]
       const stdout = await new Promise<string>((done, fail) =>
         execFile(
           electron,
           [join(__dirname, 'math-corpus-harness.cjs'), hostJs, join(ROOT, 'resources', 'render'), list],
-          { cwd: ROOT, timeout: 600_000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ELECTRON_RUN_AS_NODE: '' } },
+          { cwd: ROOT, timeout: 600_000, maxBuffer: 256 * 1024 * 1024, env },
           (err, out) => (err && !out.includes('RESULT ') ? fail(err) : done(out)),
         ),
       )

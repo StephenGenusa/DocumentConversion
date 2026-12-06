@@ -31,8 +31,13 @@ import type { ReadContext } from './types'
  * pictures by path are read the same way, relative to the SVG.
  */
 
-/** `C:\pics\a.png` or `C:/pics/a.png`: a Windows path, which the URL parser reads as a `c:` scheme. */
-const DRIVE_PATH = /^[a-zA-Z]:[\\/]/
+/**
+ * `C:\pics\a.png` or `C:/pics/a.png`: a Windows path, which the URL parser
+ * reads as a `c:` scheme. Markdown percent-encodes a link's backslashes (and
+ * spaces and non-ASCII letters), so one written there arrives as
+ * `C:%5Cpics%5Ca.png`.
+ */
+const DRIVE_PATH = /^[a-zA-Z]:(?:[\\/]|%5c)/i
 
 /** A source to look for on disk: not a data: URI, not a web address, not a network share. */
 export function isLocalImageSrc(src: string): boolean {
@@ -42,8 +47,16 @@ export function isLocalImageSrc(src: string): boolean {
 }
 
 /** The file a resolved source names, or null when it is not a local file. */
-function localPath(url: string): string | null {
-  if (DRIVE_PATH.test(url)) return url
+export function localImagePath(url: string): string | null {
+  if (DRIVE_PATH.test(url)) {
+    // Undo Markdown's percent-encoding; a path that is not valid
+    // percent-encoding (`C:\pics\100%.png`) was written as it is.
+    try {
+      return decodeURIComponent(url)
+    } catch {
+      return url
+    }
+  }
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -60,7 +73,7 @@ function localPath(url: string): string | null {
 
 /** Reads a picture off the disk in place of a download, with the same size limit. */
 const fileFetcher: ImageFetcher = async (url) => {
-  const path = localPath(url)
+  const path = localImagePath(url)
   if (path === null) throw new Error('not a local file')
   // Non-blocking: opening a FIFO otherwise waits for a writer, before the
   // check below could refuse it. Windows has no O_NONBLOCK, and no FIFOs to open.

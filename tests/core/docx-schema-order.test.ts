@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import JSZip from 'jszip'
 import { parseDocument } from 'htmlparser2'
 import { Element } from 'domhandler'
@@ -185,7 +185,7 @@ describe('our Word files keep the schema order', () => {
     const problems: string[] = []
     let written = 0
     for (const file of files) {
-      const name = file.split('/').pop()!
+      const name = basename(file)
       if (REFUSED.has(name)) continue
       const bytes = readFileSync(file)
       const found = detect(bytes, name)

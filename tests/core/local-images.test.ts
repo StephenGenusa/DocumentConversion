@@ -3,8 +3,8 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { pathToFileURL } from 'node:url'
-import { inlineLocalImages, isLocalImageSrc } from '../../src/core/local-images'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { inlineLocalImages, isLocalImageSrc, localImagePath } from '../../src/core/local-images'
 import { readMarkdown } from '../../src/core/readers/md'
 import { readTextile } from '../../src/core/readers/textile'
 import { readDjot } from '../../src/core/readers/djot'
@@ -58,6 +58,29 @@ describe('isLocalImageSrc', () => {
     for (const src of ['', 'data:image/png;base64,AA', 'https://example.com/a.png', '//cdn.example.com/a.png', '\\\\host\\share\\a.png', 'file://host/share/a.png']) {
       expect(isLocalImageSrc(src), src).toBe(false)
     }
+  })
+})
+
+describe('localImagePath', () => {
+  // Markdown percent-encodes a link's backslashes, spaces and non-ASCII
+  // letters, and the URL parser reads `C:` as a scheme, so a Windows path
+  // written in Markdown arrives as `c:%5Cpics%5Ca.png`. It was never read
+  // (seen on Windows CI, 2026-12-06), on any machine.
+  it('reads a Windows path that Markdown percent-encoded', () => {
+    expect(localImagePath('c:%5Cpics%5Ca.png')).toBe('c:\\pics\\a.png')
+    expect(localImagePath('C:%5CUsers%5CRUNNER~1%5Cmy%20pics%5Cd%C3%A9j%C3%A0.png')).toBe('C:\\Users\\RUNNER~1\\my pics\\déjà.png')
+    expect(localImagePath('c:/pics/a%20b.png')).toBe('c:/pics/a b.png')
+  })
+
+  it('keeps a Windows path as written when it is not valid percent-encoding', () => {
+    expect(localImagePath('c:\\pics\\a.png')).toBe('c:\\pics\\a.png')
+    expect(localImagePath('C:\\pics\\100%.png')).toBe('C:\\pics\\100%.png')
+  })
+
+  it('still reads file: URLs and refuses anything else', () => {
+    expect(localImagePath(pathToFileURL('/tmp/a b.png').href)).toBe(fileURLToPath(pathToFileURL('/tmp/a b.png')))
+    expect(localImagePath('https://example.com/a.png')).toBeNull()
+    expect(localImagePath('file://host/share/a.png')).toBeNull()
   })
 })
 

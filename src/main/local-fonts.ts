@@ -1,6 +1,6 @@
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { extname, join } from 'node:path'
+import { extname, join, posix, win32 } from 'node:path'
 import type { FontFiles } from '../core/metafile'
 import { sfntFaces, sfntName } from '../core/metafile/sfnt'
 
@@ -28,14 +28,15 @@ const MAX_FACES = 64
 
 /** Where this platform keeps its fonts, the user's own included. */
 export function fontFolders(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env, home = homedir()): string[] {
+  // Each platform's own separators, whatever the machine running this.
   if (platform === 'win32') {
     const windows = env.WINDIR || env.SystemRoot || 'C:\\Windows'
-    const local = env.LOCALAPPDATA || join(home, 'AppData', 'Local')
-    return [join(windows, 'Fonts'), join(local, 'Microsoft', 'Windows', 'Fonts')]
+    const local = env.LOCALAPPDATA || win32.join(home, 'AppData', 'Local')
+    return [win32.join(windows, 'Fonts'), win32.join(local, 'Microsoft', 'Windows', 'Fonts')]
   }
-  if (platform === 'darwin') return ['/System/Library/Fonts', '/Library/Fonts', join(home, 'Library', 'Fonts')]
-  const data = env.XDG_DATA_HOME || join(home, '.local', 'share')
-  return ['/usr/share/fonts', '/usr/local/share/fonts', join(data, 'fonts'), join(home, '.fonts')]
+  if (platform === 'darwin') return ['/System/Library/Fonts', '/Library/Fonts', posix.join(home, 'Library', 'Fonts')]
+  const data = env.XDG_DATA_HOME || posix.join(home, '.local', 'share')
+  return ['/usr/share/fonts', '/usr/local/share/fonts', posix.join(data, 'fonts'), posix.join(home, '.fonts')]
 }
 
 interface Face {

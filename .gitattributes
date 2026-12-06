@@ -1,3 +1,11 @@
+# Every checkout gets the repository's bytes: text is LF everywhere, Windows
+# included. Without this, git on Windows (core.autocrlf) wrote CRLF into the
+# files that have no rule below: the sample SVG, the vendored render and
+# SQLite engines whose hashes the build checks, and the shell scripts. The
+# sample-documents test failed on Windows CI for it (2026-12-06). Binary
+# files are found and left alone (text=auto); the rules below still win.
+* text=auto eol=lf
+
 # Fixtures are compared byte-for-byte by the test suite. Git must not rewrite
 # their line endings: .ics is CRLF by RFC 5545, and normalizing it on commit
 # would hand a fresh clone different bytes than the ones the tests were run

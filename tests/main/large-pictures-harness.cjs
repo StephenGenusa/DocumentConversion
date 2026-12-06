@@ -15,7 +15,7 @@
  */
 const { app } = require('electron')
 const { readFileSync, writeFileSync } = require('fs')
-const { join } = require('path')
+const { basename, join } = require('path')
 const { harnessArgs, writeResult } = require('./harness-result.cjs')
 
 const [corePath, hostPath, pageDir, casesFile, outDir] = harnessArgs(5)
@@ -63,7 +63,7 @@ app.whenReady().then(async () => {
         const ctx = { onAdvice: (_kind, message) => advice.push(message) }
         const { value, ms } = await measured(() =>
           bytes
-            ? conv.convert({ bytes, filename: c.sourceFile.split('/').pop() }, c.source, c.target, {}, ctx)
+            ? conv.convert({ bytes, filename: basename(c.sourceFile) }, c.source, c.target, {}, ctx)
             : conv.write({ html, title: c.name }, c.target, {}, ctx),
         )
         writeFileSync(join(outDir, c.name), value.parts[0].bytes)
