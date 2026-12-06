@@ -5,6 +5,11 @@
  * so every release reads like the ones made by hand up to 1.5.6.
  *
  *   node scripts/build/release-notes.mjs 1.5.7 > notes.md
+ *   node scripts/build/release-notes.mjs 1.5.7 path/to/WhatsNew.md > notes.md
+ *
+ * The second form reads another copy of WhatsNew.md: the workflow passes the
+ * tag's own copy, so a tag made before this script existed can still be
+ * released.
  *
  * Fails when WhatsNew.md has no "## What's new in <version>" section, so a
  * release cannot go out without its notes.
@@ -21,12 +26,13 @@ const REPO = 'https://github.com/StephenGenusa/DocumentConversion'
 
 const version = process.argv[2]?.replace(/^v/, '')
 if (!version) {
-  console.error('usage: node scripts/build/release-notes.mjs <version>')
+  console.error('usage: node scripts/build/release-notes.mjs <version> [WhatsNew.md]')
   process.exit(2)
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const lines = readFileSync(join(root, 'WhatsNew.md'), 'utf8').split(/\r?\n/)
+const file = process.argv[3] ?? join(root, 'WhatsNew.md')
+const lines = readFileSync(file, 'utf8').split(/\r?\n/)
 const start = lines.findIndex((l) => l.trim() === `## What's new in ${version}`)
 if (start < 0) {
   console.error(`release-notes: WhatsNew.md has no "## What's new in ${version}" section`)

@@ -47,6 +47,9 @@ env:
   NODE_VERSION: '26'
 
 jobs:
+  # check and release run this workflow's own commit (for its scripts) and
+  # read package.json and WhatsNew.md from the tag, which may be older than
+  # the scripts. The build jobs build the tag itself.
   check:
     name: Check tag and notes
     runs-on: ubuntu-latest
@@ -54,22 +57,26 @@ jobs:
       version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - name: Read the tag's package.json and WhatsNew.md
+        run: |
+          git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          mkdir -p tagged
+          git show "$TAG:package.json" > tagged/package.json
+          git show "$TAG:WhatsNew.md" > tagged/WhatsNew.md
       - id: v
         name: Tag matches package.json
         run: |
-          version="$(node -p "require('./package.json').version")"
+          version="$(node -p "require('./tagged/package.json').version")"
           if [ "v$version" != "$TAG" ]; then
             echo "::error::tag $TAG does not match package.json version $version"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Release notes exist
-        run: node scripts/build/release-notes.mjs "$TAG"
+        run: node scripts/build/release-notes.mjs "$TAG" tagged/WhatsNew.md
 
   linux:
     name: Linux AppImage
@@ -157,8 +164,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -172,7 +177,9 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           ls -l packages
-          node scripts/build/release-notes.mjs "$TAG" > notes.md
+          git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          git show "$TAG:WhatsNew.md" > tagged-WhatsNew.md
+          node scripts/build/release-notes.mjs "$TAG" tagged-WhatsNew.md > notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" packages/* --clobber
           else
