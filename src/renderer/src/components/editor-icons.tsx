@@ -175,3 +175,13 @@ export function IconClose(): React.JSX.Element {
     </svg>
   )
 }
+
+/** A magnifying glass, for Find and Replace in the editor toolbar. */
+export function IconSearch(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <circle cx="7" cy="7" r="4.25" />
+      <path d="M10.2 10.2 14 14" />
+    </svg>
+  )
+}

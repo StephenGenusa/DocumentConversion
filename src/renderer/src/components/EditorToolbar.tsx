@@ -2,9 +2,11 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { useEditorState } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
 import { normalizeLinkUrl } from '../lib/link-url'
+import { getFindState } from '../lib/find-and-replace'
 import {
   IconBulletList,
   IconClear,
+  IconClose,
   IconCode,
   IconDiagram,
   IconLink,
@@ -12,6 +14,7 @@ import {
   IconQuote,
   IconRedo,
   IconRule,
+  IconSearch,
   IconTable,
   IconUndo,
 } from './editor-icons'
@@ -98,30 +101,48 @@ export function EditorToolbar({
    */
   const state = useEditorState({
     editor,
-    selector: ({ editor: e }) => ({
-      bold: !!e?.isActive('bold'),
-      italic: !!e?.isActive('italic'),
-      underline: !!e?.isActive('underline'),
-      strike: !!e?.isActive('strike'),
-      superscript: !!e?.isActive('superscript'),
-      subscript: !!e?.isActive('subscript'),
-      highlight: !!e?.isActive('highlight'),
-      code: !!e?.isActive('code'),
-      bulletList: !!e?.isActive('bulletList'),
-      orderedList: !!e?.isActive('orderedList'),
-      blockquote: !!e?.isActive('blockquote'),
-      link: !!e?.isActive('link'),
-      inTable: !!e?.isActive('table'),
-      block: blockOf(e),
-      canUndo: !!e?.can().undo(),
-      canRedo: !!e?.can().redo(),
-    }),
+    selector: ({ editor: e }) => {
+      const find = getFindState(e)
+      return {
+        bold: !!e?.isActive('bold'),
+        italic: !!e?.isActive('italic'),
+        underline: !!e?.isActive('underline'),
+        strike: !!e?.isActive('strike'),
+        superscript: !!e?.isActive('superscript'),
+        subscript: !!e?.isActive('subscript'),
+        highlight: !!e?.isActive('highlight'),
+        code: !!e?.isActive('code'),
+        bulletList: !!e?.isActive('bulletList'),
+        orderedList: !!e?.isActive('orderedList'),
+        blockquote: !!e?.isActive('blockquote'),
+        link: !!e?.isActive('link'),
+        inTable: !!e?.isActive('table'),
+        block: blockOf(e),
+        canUndo: !!e?.can().undo(),
+        canRedo: !!e?.can().redo(),
+        searchTerm: find.searchTerm,
+        replaceTerm: find.replaceTerm,
+        caseSensitive: find.caseSensitive,
+        wholeWord: find.wholeWord,
+        regex: find.regex,
+        matchCount: find.results.length,
+        activeMatch: find.activeIndex,
+        regexError: find.regexError,
+      }
+    },
   })
 
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkValue, setLinkValue] = useState('')
   const [linkError, setLinkError] = useState<string | null>(null)
   const linkInputRef = useRef<HTMLInputElement>(null)
+
+  const [findOpen, setFindOpen] = useState(false)
+  const [replaceOpen, setReplaceOpen] = useState(false)
+  const lastQueryRef = useRef('')
+  const findBarRef = useRef<HTMLDivElement>(null)
+  const findInputRef = useRef<HTMLInputElement>(null)
+  const replaceInputRef = useRef<HTMLInputElement>(null)
 
   /*
    * `role="toolbar"` promises the toolbar is a SINGLE tab stop whose controls
@@ -172,18 +193,113 @@ export function EditorToolbar({
     ;(controls[next] as HTMLElement).focus()
   }
 
-  if (!editor || !state) return null
-
-  const chain = (): ReturnType<Editor['chain']> => editor.chain().focus()
-
   function openLink(): void {
-    if (!editor) return
+    if (!editor || editor.isDestroyed) return
     setLinkValue(String(editor.getAttributes('link').href ?? ''))
     setLinkError(null)
     setLinkOpen(true)
     // Focus after the row exists.
-    setTimeout(() => linkInputRef.current?.select(), 0)
+    setTimeout(() => {
+      linkInputRef.current?.focus()
+      linkInputRef.current?.select()
+    }, 0)
   }
+
+  function closeLink(): void {
+    setLinkOpen(false)
+    if (editor && !editor.isDestroyed) editor.commands.focus()
+  }
+
+  function openFind(withReplace: boolean): void {
+    if (!editor || editor.isDestroyed) return
+    const inFindBar = !!(
+      findBarRef.current &&
+      document.activeElement &&
+      findBarRef.current.contains(document.activeElement)
+    )
+    const { from, to, empty } = editor.state.selection
+    const selected = !inFindBar && !empty ? editor.state.doc.textBetween(from, to, '\n') : ''
+    const seed = selected && !selected.includes('\n') && selected.length <= 200 ? selected : ''
+
+    const currentTerm = getFindState(editor).searchTerm
+    let nextTerm = currentTerm
+    if (seed) {
+      nextTerm = seed
+      lastQueryRef.current = seed
+      editor.commands.setSearchQuery({ searchTerm: seed })
+    } else if (!findOpen && !currentTerm && lastQueryRef.current) {
+      nextTerm = lastQueryRef.current
+      editor.commands.setSearchQuery({ searchTerm: lastQueryRef.current })
+    }
+
+    setFindOpen(true)
+    if (withReplace) setReplaceOpen(true)
+
+    const focusReplace = withReplace && nextTerm.length > 0
+    setTimeout(() => {
+      const target = focusReplace ? replaceInputRef.current : findInputRef.current
+      target?.focus()
+      target?.select()
+    }, 0)
+  }
+
+  function closeFind(): void {
+    if (!editor || editor.isDestroyed) return
+    const term = getFindState(editor).searchTerm
+    if (term) lastQueryRef.current = term
+    setFindOpen(false)
+    editor.commands.clearSearch()
+    editor.commands.focus()
+  }
+
+  const shortcutRef = useRef({ editor, openFind, openLink })
+  shortcutRef.current = { editor, openFind, openLink }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const { editor: ed, openFind: showFind, openLink: showLink } = shortcutRef.current
+      if (!ed || ed.isDestroyed || e.defaultPrevented) return
+      if (document.querySelector('dialog[open]')) return
+      const key = e.key.toLowerCase()
+      const mod = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+      if (mod && !e.shiftKey && !e.altKey && key === 'f') {
+        e.preventDefault()
+        showFind(false)
+        return
+      }
+      // Replace: Mod+R everywhere, plus Ctrl+H on Windows/Linux (leaving Cmd+H
+      // for macOS Hide) and Cmd+Opt+F on macOS.
+      if (
+        (mod && !e.shiftKey && !e.altKey && key === 'r') ||
+        (!MAC && e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && key === 'h') ||
+        (MAC && e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey && key === 'f')
+      ) {
+        e.preventDefault()
+        showFind(true)
+        return
+      }
+      if ((mod && !e.altKey && key === 'g') || (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'F3')) {
+        if (getFindState(ed).searchTerm) {
+          e.preventDefault()
+          if (e.shiftKey) ed.commands.findPrevious()
+          else ed.commands.findNext()
+        } else if (e.key === 'F3') {
+          e.preventDefault()
+          showFind(false)
+        }
+        return
+      }
+      if (mod && !e.shiftKey && !e.altKey && key === 'k') {
+        e.preventDefault()
+        showLink()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  if (!editor || !state) return null
+
+  const chain = (): ReturnType<Editor['chain']> => editor.chain().focus()
 
   function applyLink(): void {
     const href = normalizeLinkUrl(linkValue)
@@ -244,7 +360,10 @@ export function EditorToolbar({
       icon('Quote', <IconQuote />, state.blockquote, () => chain().toggleBlockquote().run()),
     ],
     [
-      icon('Link', <IconLink />, state.link || linkOpen, openLink),
+      {
+        ...icon('Link', <IconLink />, state.link || linkOpen, openLink),
+        title: `Link (${keys('Mod+K')})`,
+      },
       icon('Insert table', <IconTable />, false, () =>
         chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
       ),
@@ -271,9 +390,16 @@ export function EditorToolbar({
     [
       { ...icon('Undo', <IconUndo />, false, () => chain().undo().run()), off: !state.canUndo },
       { ...icon('Redo', <IconRedo />, false, () => chain().redo().run()), off: !state.canRedo },
-      icon('Clear formatting', <IconClear />, false, () =>
-        chain().unsetAllMarks().clearNodes().run(),
-      ),
+      {
+        ...icon('Clear formatting', <IconClear />, false, () =>
+          chain().unsetAllMarks().clearNodes().run(),
+        ),
+        title: `Clear formatting (${keys('Mod+\\')})`,
+      },
+      {
+        ...icon('Find and replace', <IconSearch />, findOpen, () => (findOpen ? closeFind() : openFind(false))),
+        title: `Find and replace (${keys('Mod+F')})`,
+      },
     ],
   ]
 
@@ -347,7 +473,7 @@ export function EditorToolbar({
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') applyLink()
-              if (e.key === 'Escape') setLinkOpen(false)
+              if (e.key === 'Escape') closeLink()
             }}
           />
           <button className="btn btn--mini" onClick={applyLink}>
@@ -358,12 +484,178 @@ export function EditorToolbar({
               Remove
             </button>
           )}
-          <button className="btn btn--mini btn--ghost" onClick={() => setLinkOpen(false)}>
+          <button className="btn btn--mini btn--ghost" onClick={closeLink}>
             Cancel
           </button>
           {linkError && (
             <span className="clip-pane__link-error" role="alert">
               {linkError}
+            </span>
+          )}
+        </div>
+      )}
+
+      {findOpen && (
+        <div
+          className="clip-pane__find"
+          ref={findBarRef}
+          role="search"
+          aria-label="Find and replace"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              closeFind()
+            }
+          }}
+        >
+          <div className="clip-pane__find-row">
+            <button
+              type="button"
+              className="btn btn--mini btn--icon"
+              aria-label="Toggle replace"
+              title={replaceOpen ? 'Hide replace' : `Show replace (${keys('Mod+R')})`}
+              aria-expanded={replaceOpen}
+              onClick={() => setReplaceOpen((o) => !o)}
+            >
+              {replaceOpen ? '▾' : '▸'}
+            </button>
+            <input
+              ref={findInputRef}
+              type="text"
+              className="clip-pane__find-input"
+              value={state.searchTerm}
+              aria-label="Find"
+              aria-invalid={state.regexError !== null}
+              placeholder="Find…"
+              onChange={(e) => {
+                const value = e.target.value
+                lastQueryRef.current = value
+                editor.commands.setSearchQuery({ searchTerm: value })
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  if (e.shiftKey) editor.commands.findPrevious()
+                  else editor.commands.findNext()
+                }
+              }}
+            />
+            <span className="clip-pane__find-count" role="status" aria-live="polite">
+              {state.searchTerm && !state.regexError
+                ? state.matchCount === 0
+                  ? 'No results'
+                  : `${state.activeMatch + 1} / ${state.matchCount}`
+                : ''}
+            </span>
+            <button
+              type="button"
+              className={`btn btn--mini${state.caseSensitive ? ' btn--on' : ''}`}
+              aria-label="Match case"
+              title="Match case"
+              aria-pressed={state.caseSensitive}
+              onClick={() => editor.commands.setSearchQuery({ caseSensitive: !state.caseSensitive })}
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              className={`btn btn--mini${state.wholeWord ? ' btn--on' : ''}`}
+              aria-label="Match whole word"
+              title="Match whole word"
+              aria-pressed={state.wholeWord}
+              onClick={() => editor.commands.setSearchQuery({ wholeWord: !state.wholeWord })}
+            >
+              Word
+            </button>
+            <button
+              type="button"
+              className={`btn btn--mini${state.regex ? ' btn--on' : ''}`}
+              aria-label="Use regular expression"
+              title="Use regular expression"
+              aria-pressed={state.regex}
+              onClick={() => editor.commands.setSearchQuery({ regex: !state.regex })}
+            >
+              .*
+            </button>
+            <button
+              type="button"
+              className="btn btn--mini btn--icon"
+              aria-label="Previous match"
+              title={`Previous match (${keys('Mod+Shift+G')})`}
+              aria-disabled={state.matchCount === 0 || undefined}
+              onClick={() => {
+                if (state.matchCount > 0) editor.commands.findPrevious()
+              }}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="btn btn--mini btn--icon"
+              aria-label="Next match"
+              title={`Next match (${keys('Mod+G')})`}
+              aria-disabled={state.matchCount === 0 || undefined}
+              onClick={() => {
+                if (state.matchCount > 0) editor.commands.findNext()
+              }}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              className="btn btn--mini btn--icon btn--ghost"
+              aria-label="Close find"
+              title="Close (Esc)"
+              onClick={closeFind}
+            >
+              <IconClose />
+            </button>
+          </div>
+          {replaceOpen && (
+            <div className="clip-pane__find-row clip-pane__find-row--replace">
+              <input
+                ref={replaceInputRef}
+                type="text"
+                className="clip-pane__find-input"
+                value={state.replaceTerm}
+                aria-label="Replace"
+                placeholder="Replace with…"
+                onChange={(e) => editor.commands.setReplaceTerm(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    if ((e.ctrlKey || e.metaKey) && e.altKey) editor.commands.replaceAll()
+                    else editor.commands.replaceCurrent()
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn--mini"
+                title="Replace (Enter)"
+                aria-disabled={state.matchCount === 0 || undefined}
+                onClick={() => {
+                  if (state.matchCount > 0) editor.commands.replaceCurrent()
+                }}
+              >
+                Replace
+              </button>
+              <button
+                type="button"
+                className="btn btn--mini"
+                title={`Replace all (${keys('Mod+Alt+Enter')})`}
+                aria-disabled={state.matchCount === 0 || undefined}
+                onClick={() => {
+                  if (state.matchCount > 0) editor.commands.replaceAll()
+                }}
+              >
+                Replace all
+              </button>
+            </div>
+          )}
+          {state.regexError && (
+            <span className="clip-pane__link-error" role="alert">
+              {state.regexError}
             </span>
           )}
         </div>

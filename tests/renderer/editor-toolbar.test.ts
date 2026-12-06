@@ -106,3 +106,124 @@ describe('the Highlight button and Mod-Shift-H', () => {
     expect(editor.getJSON().content?.[0].content?.[0].marks).toEqual([{ type: 'highlight', attrs: { color: '00FF00' } }])
   })
 })
+
+function setInputValue(input: HTMLInputElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  setter.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+describe('Find & Replace bar and keyboard shortcuts', () => {
+  it('opens Find on Ctrl+F seeded from selection, navigates with Enter/Ctrl+G/F3, and closes on Escape', () => {
+    editor.commands.setContent('<p>alpha beta alpha gamma alpha</p>')
+    mount()
+    act(() => editor.commands.setTextSelection({ from: 1, to: 6 }))
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }))
+    })
+    const findInput = bar.querySelector<HTMLInputElement>('input[aria-label="Find"]')!
+    expect(findInput).not.toBeNull()
+    expect(findInput.value).toBe('alpha')
+    expect(bar.querySelector('.clip-pane__find-count')?.textContent).toBe('1 / 3')
+
+    act(() => {
+      findInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    expect(bar.querySelector('.clip-pane__find-count')?.textContent).toBe('2 / 3')
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, bubbles: true, cancelable: true }))
+    })
+    expect(bar.querySelector('.clip-pane__find-count')?.textContent).toBe('3 / 3')
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F3', shiftKey: true, bubbles: true, cancelable: true }))
+    })
+    expect(bar.querySelector('.clip-pane__find-count')?.textContent).toBe('2 / 3')
+
+    act(() => {
+      findInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(bar.querySelector('[role="search"]')).toBeNull()
+    expect(editor.view.dom.querySelectorAll('.find-match')).toHaveLength(0)
+  })
+
+  it('opens Find & Replace on Ctrl+R and Ctrl+H and replaces single and all matches', () => {
+    editor.commands.setContent('<p>cat sat on cat mat</p>')
+    mount()
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true, cancelable: true }))
+    })
+    const findInput = bar.querySelector<HTMLInputElement>('input[aria-label="Find"]')!
+    const replaceInput = bar.querySelector<HTMLInputElement>('input[aria-label="Replace"]')!
+    expect(findInput).not.toBeNull()
+    expect(replaceInput).not.toBeNull()
+
+    act(() => setInputValue(findInput, 'cat'))
+    act(() => setInputValue(replaceInput, 'dog'))
+    expect(bar.querySelector('.clip-pane__find-count')?.textContent).toBe('1 / 2')
+
+    act(() => {
+      replaceInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    expect(editor.getHTML()).toBe('<p>dog sat on cat mat</p>')
+
+    // Ctrl+H also opens replace row after closing.
+    act(() => {
+      replaceInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', ctrlKey: true, bubbles: true, cancelable: true }))
+    })
+    const replace2 = bar.querySelector<HTMLInputElement>('input[aria-label="Replace"]')!
+    expect(replace2).not.toBeNull()
+    act(() => setInputValue(replace2, 'fox'))
+    act(() => {
+      replace2.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, altKey: true, bubbles: true, cancelable: true }),
+      )
+    })
+    expect(editor.getHTML()).toBe('<p>dog sat on fox mat</p>')
+  })
+
+  it('opens Link on Ctrl+K, clears formatting on Ctrl+\\, and toggles strike on Ctrl+Shift+X', () => {
+    editor.commands.setContent('<h2><strong>Styled</strong></h2><p>Body</p>')
+    mount()
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+    })
+    const linkInput = bar.querySelector<HTMLInputElement>('input[aria-label="Link address"]')!
+    expect(linkInput).not.toBeNull()
+    act(() => {
+      linkInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(bar.querySelector('input[aria-label="Link address"]')).toBeNull()
+
+    act(() => editor.commands.setTextSelection({ from: 1, to: 7 }))
+    act(() => {
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '\\', code: 'Backslash', keyCode: 220, ctrlKey: true, bubbles: true, cancelable: true } as KeyboardEventInit),
+      )
+    })
+    expect(editor.getHTML()).toBe('<p>Styled</p><p>Body</p>')
+
+    act(() => editor.commands.setTextSelection({ from: 1, to: 7 }))
+    act(() => {
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'X', code: 'KeyX', keyCode: 88, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true } as KeyboardEventInit),
+      )
+    })
+    expect(editor.getHTML()).toBe('<p><s>Styled</s></p><p>Body</p>')
+  })
+
+  it('ignores shortcuts while a modal dialog is open', () => {
+    mount()
+    const dlg = document.body.appendChild(document.createElement('dialog'))
+    dlg.setAttribute('open', '')
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }))
+    })
+    expect(bar.querySelector('[role="search"]')).toBeNull()
+  })
+})

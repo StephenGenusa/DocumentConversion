@@ -459,13 +459,24 @@ function App(): React.JSX.Element {
   }
   const saveCopyRef = useRef(saveCopy)
   saveCopyRef.current = saveCopy
+  const openFilesRef = useRef(() => {
+    if (!busy && !settingsOpen) void intake.openDialog()
+  })
+  openFilesRef.current = () => {
+    if (!busy && !settingsOpen) void intake.openDialog()
+  }
 
-  // Ctrl+S (Cmd+S on macOS) wherever the focus is, so the latest saveCopy runs.
+  // Ctrl+S (save a copy) and Ctrl+O (open files) wherever the focus is.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+      const key = e.key.toLowerCase()
+      if (key === 's') {
         e.preventDefault()
         void saveCopyRef.current()
+      } else if (key === 'o') {
+        e.preventDefault()
+        openFilesRef.current()
       }
     }
     window.addEventListener('keydown', onKey)

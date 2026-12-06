@@ -15,6 +15,7 @@ import { CodeColor } from './code-color'
 import { markColor, markStyle } from '../../../core/mark'
 import { cellAlign, cellAlignStyle } from '../../../core/cell-align'
 import { PreviewedImage } from './picture-preview'
+import { FindAndReplace } from './find-and-replace'
 
 /**
  * The editor schema must model everything the hub sanitizer passes
@@ -429,6 +430,21 @@ const AlignedTableHeader = TableHeader.extend({
   },
 })
 
+/*
+ * Formatting shortcuts that StarterKit omits or only binds under one convention:
+ * Mod-\ clears formatting (matches the toolbar button), and Mod-Shift-X aliases
+ * Strikethrough alongside StarterKit's built-in Mod-Shift-S.
+ */
+const EditorShortcuts = Extension.create({
+  name: 'editorShortcuts',
+  addKeyboardShortcuts() {
+    return {
+      'Mod-\\': () => this.editor.chain().unsetAllMarks().clearNodes().run(),
+      'Mod-Shift-x': () => this.editor.commands.toggleStrike(),
+    }
+  },
+})
+
 export const EDITOR_EXTENSIONS: Extensions = [
   // No empty trailing paragraph after the notes: they are always last, and
   // that paragraph would be written into every document that has footnotes.
@@ -459,4 +475,6 @@ export const EDITOR_EXTENSIONS: Extensions = [
   RenderedBlocks,
   // Colors ordinary code blocks only; diagrams and formulas are nodes of their own.
   CodeColor,
+  FindAndReplace,
+  EditorShortcuts,
 ]
