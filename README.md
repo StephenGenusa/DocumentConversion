@@ -833,6 +833,29 @@ skips the type check and tests, for trying a build, not for a release.
 The version is the one in `package.json`. The scripts do not tag, publish or
 upload anything.
 
+### Releasing with GitHub Actions
+
+`.github/workflows/release.yml` runs these three scripts, on Node 26, on
+GitHub's Linux, Windows and macOS machines. It then attaches the AppImage, the
+Windows installer, and the Mac `.dmg` and `.zip` files for Apple Silicon and
+Intel to the tag's GitHub release. To release, bump the version, add its
+section to `WhatsNew.md`, commit, then tag and push the tag:
+
+```
+git tag -a v1.5.8 -m "Document Converter 1.5.8"
+git push origin v1.5.8
+```
+
+The workflow stops if the tag is not `v` plus the `package.json` version, or if
+`WhatsNew.md` has no section for it. It creates the release, with
+`scripts/build/release-notes.mjs` writing the text from that section, or
+replaces the files of a release that already exists. *Run workflow* on the
+Actions tab, with an existing tag, rebuilds that release's files. Signing uses
+the repository secrets `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` (Windows), and
+`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
+`APPLE_TEAM_ID` (macOS) when they are set. Without them, the Windows installer
+is unsigned and the Mac app is ad-hoc signed.
+
 ## Project layout
 
 - `src/core/` — the conversion logic. No Electron dependency, covered by unit
