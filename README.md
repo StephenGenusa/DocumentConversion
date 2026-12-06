@@ -835,8 +835,8 @@ upload anything.
 
 ### Releasing with GitHub Actions
 
-`.github/workflows/release.yml` runs these three scripts, on Node 26, on
-GitHub's Linux, Windows and macOS machines. It then attaches the AppImage, the
+`.github/workflows/release.yml` runs these three scripts, on Node 26, each on
+a GitHub machine of its own OS. It then attaches the AppImage, the
 Windows installer, and the Mac `.dmg` and `.zip` files for Apple Silicon and
 Intel to the tag's GitHub release. To release, bump the version, add its
 section to `WhatsNew.md`, commit, then tag and push the tag:
