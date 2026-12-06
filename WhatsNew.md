@@ -3,6 +3,7 @@
 Release notes for Document Converter, newest first. See the
 [README](README.md) for what the app does and how to use it.
 
+- [1.5.7](#whats-new-in-157)
 - [1.5.6](#whats-new-in-156)
 - [1.5.5](#whats-new-in-155)
 - [1.5.4](#whats-new-in-154)
@@ -14,6 +15,21 @@ Release notes for Document Converter, newest first. See the
 - [1.3](#whats-new-in-13)
 - [1.2](#whats-new-in-12)
 - [1.1](#whats-new-in-11)
+
+## What's new in 1.5.7
+
+- **Find and replace in the editor.** Ctrl+F opens a find bar over the
+  document. Every match is highlighted and the bar counts them. Enter or
+  Ctrl+G goes to the next match, and Shift+Enter or Ctrl+Shift+G to the
+  previous one (F3 and Shift+F3 work too). *Match case*, *Match whole word* and
+  *Use regular expression* narrow the search. Ctrl+R or Ctrl+H (Cmd+R or
+  Cmd+Option+F on the Mac) shows the replace field: Enter replaces the current
+  match, and *Replace all* (Ctrl+Alt+Enter) replaces every one in one step,
+  which a single undo takes back. Esc closes the bar.
+- **More keyboard shortcuts.** Ctrl+O opens files from anywhere in the window.
+  In the editor, Ctrl+K adds or edits a link, Ctrl+\ clears formatting, and
+  Ctrl+Shift+X toggles strikethrough, as well as Ctrl+Shift+S. The toolbar's
+  tooltips show the shortcuts. Cmd takes the place of Ctrl on the Mac.
 
 ## What's new in 1.5.6
 

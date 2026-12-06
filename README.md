@@ -115,7 +115,11 @@ window or the command line, writes over a file you added.
   italic, underline, strikethrough, superscript, subscript, highlight
   (Ctrl+Shift+H), inline code, lists, quotes, links, tables (with buttons to
   add and remove rows and columns), horizontal rules, undo and redo, and
-  *Clear formatting*.
+  *Clear formatting* (Ctrl+\\). Ctrl+K adds or edits a link.
+- **Find and replace:** Ctrl+F finds, with match case, whole word and
+  regular expressions; Ctrl+R or Ctrl+H (Cmd+Option+F on the Mac) replaces,
+  one match or all of them. See
+  [What's new in 1.5.7](WhatsNew.md#whats-new-in-157).
 - **Footnotes:** *Insert footnote* (Ctrl+Alt+F).
 - **Formulas:** the *fx* menu inserts an inline formula (Ctrl+Shift+M) or a
   formula block. An inline formula edits in a popover that shows its TeX and
