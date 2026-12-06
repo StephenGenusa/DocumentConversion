@@ -16,6 +16,7 @@
   "main": "./out/main/index.js",
   "desktopName": "docconversion.desktop",
   "author": "Stephen Genusa",
+  "homepage": "https://github.com/StephenGenusa/DocumentConversion",
   "license": "MIT",
   "engines": {
     "node": ">=22.13.0"

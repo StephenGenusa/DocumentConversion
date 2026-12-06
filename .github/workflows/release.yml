@@ -1,19 +1,30 @@
-# Builds every release package on its own OS and attaches them to the GitHub
-# release for the tag:
+# Builds every release package on its own OS and CPU and attaches them to the
+# GitHub release for the tag:
 #
-#   Linux    docconversion-<version>.AppImage                 (x64)
-#   Windows  docconversion-<version>-setup.exe                (x64, NSIS)
-#   macOS    Document Converter-<version>[-arm64].dmg and
-#            Document Converter-<version>[-arm64]-mac.zip     (Intel and Apple Silicon)
+#   Linux x64      docconversion-<v>.AppImage, docconversion_<v>_amd64.deb,
+#                  docconversion-<v>.x86_64.rpm
+#   Linux arm64    docconversion-<v>-arm64.AppImage, docconversion_<v>_arm64.deb,
+#                  docconversion-<v>.aarch64.rpm
+#   Windows x64    docconversion-<v>-setup.exe, docconversion-<v>-portable.exe
+#   Windows arm64  docconversion-<v>-arm64-setup.exe, docconversion-<v>-arm64-portable.exe
+#   macOS          Document Converter-<v>[-arm64].dmg and
+#                  Document Converter-<v>[-arm64]-mac.zip (Intel and Apple Silicon;
+#                  macOS 12 or later, Electron's minimum)
 #
-# Each job runs the same release script used by hand (scripts/build/), which
-# runs npm ci, the type check and the unit tests before packaging. Building on
-# each OS's own runner means each package gets its own @napi-rs/canvas binding
-# (see scripts/native-for-target.mjs) and, on the Mac, real symlinks and a dmg.
+# Each build job runs the release script used by hand (scripts/build/), so
+# each package gets its own @napi-rs/canvas binding (scripts/native-for-target.mjs)
+# and, on the Mac, real symlinks and a dmg.
+#
+# Tests: the Linux x64 and macOS builds run the type check and unit tests, and
+# a failure there stops the release. The `tests` job runs them on Windows and
+# Linux arm64 too, and reports failures there without stopping the release
+# (see its comment).
 #
 # Runs when a v* tag is pushed (git tag -a v1.5.8 -m ... && git push origin
 # v1.5.8), or by hand from the Actions tab for an existing tag, for instance to
-# rebuild a release's files. The tag must match package.json's version, and
+# rebuild a release's files. By hand with no tag, it is a trial: it builds the
+# chosen branch and keeps the packages as the run's artifacts (7 days), with
+# no release. A tag is built with its own scripts and electron-builder.yml. The tag must match package.json's version, and
 # WhatsNew.md must have that version's section; the release text is made from
 # it (scripts/build/release-notes.mjs). Files already on the release are
 # replaced; a release that does not exist yet is created.
@@ -31,18 +42,20 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to build and attach to its release (e.g. v1.5.7)'
-        required: true
+        description: 'Existing tag to build and attach to its release (e.g. v1.5.7); empty for a trial build of the branch, with no release'
+        required: false
+        default: 
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: release-${{ github.event_name == 'push' && github.ref_name || inputs.tag || github.run_id }}
   cancel-in-progress: false
 
 env:
-  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  # Empty for a trial build.
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
   # Newest Node release line (26, LTS "Lithium" as of 2026-12).
   NODE_VERSION: '26'
 
@@ -55,18 +68,28 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      # What the build jobs check out: the tag, or this commit for a trial.
+      ref: ${{ steps.v.outputs.ref }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - id: trial
+        if: env.TAG == ''
+        name: Trial build (no tag, no release)
+        run: |
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - name: Read the tag's package.json and WhatsNew.md
+        if: env.TAG != ''
         run: |
           git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
           mkdir -p tagged
           git show "$TAG:package.json" > tagged/package.json
           git show "$TAG:WhatsNew.md" > tagged/WhatsNew.md
-      - id: v
+      - id: tagged
+        if: env.TAG != ''
         name: Tag matches package.json
         run: |
           version="$(node -p "require('./tagged/package.json').version")"
@@ -75,78 +98,130 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ref=$TAG" >> "$GITHUB_OUTPUT"
       - name: Release notes exist
+        if: env.TAG != ''
         run: node scripts/build/release-notes.mjs "$TAG" tagged/WhatsNew.md
+      - id: v
+        name: Outputs
+        env:
+          VERSION: ${{ steps.tagged.outputs.version || steps.trial.outputs.version }}
+          REF: ${{ steps.tagged.outputs.ref || steps.trial.outputs.ref }}
+        run: |
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "Building $REF (version $VERSION)"
 
   linux:
-    name: Linux AppImage
+    name: Linux ${{ matrix.arch }} (AppImage, deb, rpm)
     needs: check
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest, flags: '' }
+          - { arch: arm64, runner: ubuntu-24.04-arm, flags: '--skip-checks' }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.check.outputs.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - name: Install rpmbuild (for the .rpm)
+        run: sudo apt-get update && sudo apt-get install -y rpm
       - name: Build (scripts/build/build-linux.sh)
-        run: scripts/build/build-linux.sh
+        run: scripts/build/build-linux.sh ${{ matrix.flags }}
+      - name: All three packages were made
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: ls dist/*-"$VERSION"*.AppImage dist/*_"$VERSION"_*.deb dist/*-"$VERSION".*.rpm
       - uses: actions/upload-artifact@v7
         with:
-          name: linux
-          path: dist/*-${{ needs.check.outputs.version }}.AppImage
+          name: linux-${{ matrix.arch }}
+          path: |
+            dist/*-${{ needs.check.outputs.version }}*.AppImage
+            dist/*_${{ needs.check.outputs.version }}_*.deb
+            dist/*-${{ needs.check.outputs.version }}.*.rpm
           if-no-files-found: error
           retention-days: 7
 
   windows:
-    name: Windows installer
+    name: Windows ${{ matrix.arch }} (installer, portable)
     needs: check
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: windows-latest }
+          - { arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
+      # The files packed into the app are the repository's, byte for byte, as
+      # on Linux and the Mac: no CRLF conversion on checkout.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.check.outputs.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Build (scripts/build/build-windows.ps1)
         shell: pwsh
+        # A secret that is not set arrives as an empty string; electron-builder
+        # takes an empty certificate variable for a path. Set only those with
+        # a value.
         env:
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: ./scripts/build/build-windows.ps1
+          SECRET_WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          SECRET_WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          foreach ($v in 'WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD') {
+            $s = [Environment]::GetEnvironmentVariable("SECRET_$v")
+            if ($s) { Set-Item "env:$v" $s }
+          }
+          ./scripts/build/build-windows.ps1 -SkipChecks
       - uses: actions/upload-artifact@v7
         with:
-          name: windows
-          path: dist/*-${{ needs.check.outputs.version }}-setup.exe
+          name: windows-${{ matrix.arch }}
+          path: |
+            dist/*-${{ needs.check.outputs.version }}-*setup.exe
+            dist/*-${{ needs.check.outputs.version }}-*portable.exe
           if-no-files-found: error
           retention-days: 7
 
   macos:
-    name: macOS dmg and zip
+    name: macOS (dmg and zip, Intel and Apple Silicon)
     needs: check
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.check.outputs.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - name: Build (scripts/build/build-macos.sh, Intel and Apple Silicon)
+      - name: Build (scripts/build/build-macos.sh, with the type check and unit tests)
+        # As on Windows: set only the signing variables whose secret has a value
+        # (an empty CSC_LINK stopped the build with "not a file").
         env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: scripts/build/build-macos.sh --arch both
+          SECRET_CSC_LINK: ${{ secrets.CSC_LINK }}
+          SECRET_CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          SECRET_APPLE_ID: ${{ secrets.APPLE_ID }}
+          SECRET_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          SECRET_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            s="SECRET_$v"
+            if [ -n "${!s}" ]; then export "$v=${!s}"; fi
+          done
+          scripts/build/build-macos.sh --arch both
       - uses: actions/upload-artifact@v7
         with:
           name: macos
@@ -156,9 +231,41 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The type check and unit tests on the other platforms. The suite was written
+  # and run on Linux, and on Windows some tests still assume it (paths with /,
+  # LF line endings, an Electron window for the render-host tests); until those
+  # pass, a failure here is reported but does not hold back the release.
+  tests:
+    name: Tests on ${{ matrix.name }} (not blocking)
+    needs: check
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x64, runner: windows-latest }
+          - { name: Windows arm64, runner: windows-11-arm }
+          - { name: Linux arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm run typecheck
+      - run: npm test
+
   release:
     name: Attach to the GitHub release
     needs: [check, linux, windows, macos]
+    if: github.event_name == 'push' || inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write

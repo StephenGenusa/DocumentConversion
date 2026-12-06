@@ -1,4 +1,6 @@
 # Every address that may appear. All must be unreachable.
+# Exception: the owner's public git address, the .deb/.rpm maintainer (electron-builder.yml).
+github@genusa.com
 a@b.example
 a@example.com
 aisle-2@example.com

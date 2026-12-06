@@ -67,13 +67,20 @@ win:
     - '!node_modules/@napi-rs/canvas-!(win32-${arch}-msvc)/**'
   executableName: DocumentConverter
   icon: build/icon.ico
+  # The installer, and a portable .exe that runs without installing: it unpacks
+  # itself to a temporary folder at every start (slower to open), adds no
+  # Open with entries and no docconv launcher. An arm64 build (build-windows.ps1
+  # on Windows on Arm) adds -arm64 to both names.
   target:
     - nsis
+    - portable
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+portable:
+  artifactName: ${name}-${version}-portable.${ext}
 # No `target` here: scripts/build/build-macos.sh (on a Mac) asks for dmg and
 # zip, x64 and arm64; npm run build:mac (cross-built on Linux) for an x64 zip.
 mac:
@@ -169,9 +176,19 @@ linux:
     - application/x-ndjson
     - application/vnd.sqlite3
     - application/x-sqlite3
+  # AppImage for any distribution; .deb (for Debian and Ubuntu and their kin)
+  # and .rpm (Fedora and RHEL and openSUSE) install like other system packages, with the
+  # menu entry and Open with from mimeTypes above. The .deb and .rpm names
+  # carry the architecture (docconversion_1.5.7_amd64.deb,
+  # docconversion-1.5.7.x86_64.rpm); an arm64 AppImage gets -arm64 from
+  # build-linux.sh. The .rpm needs rpmbuild (apt install rpm).
   target:
     - AppImage
-  maintainer: electronjs.org
+    - deb
+    - rpm
+  # Shown by the package managers as the package's maintainer.
+  maintainer: Stephen Genusa <github@genusa.com>
+  vendor: Stephen Genusa
   category: Office
 appImage:
   artifactName: ${name}-${version}.${ext}

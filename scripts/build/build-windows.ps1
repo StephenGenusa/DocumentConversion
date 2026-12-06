@@ -1,13 +1,15 @@
 <#
 .SYNOPSIS
-  Release build for Windows, run on Windows (x64).
+  Release build for Windows, run on Windows (x64 or Arm; it builds for the
+  machine's own architecture).
 
 .DESCRIPTION
   Checks the tools, installs exactly what package-lock.json names (npm ci),
-  runs the type check and the unit tests, builds the NSIS installer
-  (dist\docconversion-<version>-setup.exe, the target electron-builder.yml
-  names) with npm run build:win, and prints where it is, with its size and
-  SHA-256.
+  runs the type check and the unit tests, builds the NSIS installer and the
+  portable .exe (the targets electron-builder.yml names) with npm run
+  build:win, and prints where they are, with sizes and SHA-256:
+    x64    dist\docconversion-<version>-setup.exe, dist\docconversion-<version>-portable.exe
+    arm64  dist\docconversion-<version>-arm64-setup.exe, dist\docconversion-<version>-arm64-portable.exe
 
   Code signing is optional. With CSC_LINK (or WIN_CSC_LINK) and
   CSC_KEY_PASSWORD (or WIN_CSC_KEY_PASSWORD) set to a code-signing
@@ -57,7 +59,11 @@ Step 'Checking prerequisites'
 if ($env:OS -ne 'Windows_NT') { Fail 'this script runs on Windows; on Linux use npm run build:win or scripts/build/build-linux.sh' }
 $Arch = $env:PROCESSOR_ARCHITEW6432
 if (-not $Arch) { $Arch = $env:PROCESSOR_ARCHITECTURE }
-if ($Arch -ne 'AMD64') { Fail "the Windows build is x64 (prebuild:win, win32-x64-msvc); this machine is $Arch" }
+switch ($Arch) {
+  'AMD64' { $BuildArch = 'x64' }
+  'ARM64' { $BuildArch = 'arm64' }
+  default { Fail "the Windows build is x64 or arm64; this machine is $Arch" }
+}
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail 'Node.js is not installed (see package.json engines)' }
 # npm.cmd, not npm: the npm.ps1 shim can be blocked by the execution policy.
 if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { Fail 'npm is not installed' }
@@ -70,7 +76,17 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
   if ($dirty) { Write-Host 'note: the working tree has uncommitted changes; they go into this build' }
 }
 $Version = (& node -p "require('./package.json').version").Trim()
-Write-Host "Building Document Converter $Version for Windows"
+Write-Host "Building Document Converter $Version for Windows $BuildArch"
+
+# electron-builder.yml's targets and names, plus -arm64 on an arm64 build so
+# its files do not take the x64 ones' names.
+$BuilderArgs = @("--$BuildArch")
+if ($BuildArch -eq 'arm64') {
+  $BuilderArgs += @(
+    '-c.nsis.artifactName=${name}-${version}-arm64-setup.${ext}',
+    '-c.portable.artifactName=${name}-${version}-arm64-portable.${ext}'
+  )
+}
 
 $HasCert = ($env:CSC_LINK -or $env:WIN_CSC_LINK)
 if ($HasCert) {
@@ -96,10 +112,11 @@ if (-not $SkipChecks) {
   Invoke-Checked $Npm @('test')
 }
 
-Step 'Building the installer (npm run build:win)'
-# build:win runs prebuild:win (the win32-x64 canvas binding), the app build
-# and electron-builder --win.
-Invoke-Checked $Npm @('run', 'build:win')
+Step 'Building the installer and portable exe (npm run build:win)'
+# build:win runs prebuild:win (the win32-x64 canvas binding; an Arm machine
+# already has its own from npm ci), the app build and electron-builder --win,
+# which gets the arguments after --.
+Invoke-Checked $Npm (@('run', 'build:win', '--') + $BuilderArgs)
 
 if ($E2E) {
   Step 'Command-line checks (npm run test:cli)'
@@ -109,8 +126,9 @@ if ($E2E) {
 }
 
 Step 'Artifacts'
-$Found = @(Get-ChildItem -Path 'dist' -Filter "*-$Version-setup.exe" -File -ErrorAction SilentlyContinue)
-if ($Found.Count -eq 0) { Fail "no installer for $Version in dist\" }
+$Found = @(Get-ChildItem -Path 'dist' -File -ErrorAction SilentlyContinue |
+  Where-Object { $_.Name -like "*-$Version-*setup.exe" -or $_.Name -like "*-$Version-*portable.exe" })
+if ($Found.Count -eq 0) { Fail "no installer or portable exe for $Version in dist\" }
 foreach ($f in $Found) {
   $mb = '{0:N1} MB' -f ($f.Length / 1MB)
   $sum = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLowerInvariant()

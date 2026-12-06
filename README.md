@@ -60,17 +60,33 @@ Download the release for your platform:
 
 | Platform | File |
 | --- | --- |
-| Windows x64 | `docconversion-<version>-setup.exe` (installer) |
-| Linux x64 | `docconversion-<version>.AppImage` |
+| Windows x64 | `docconversion-<version>-setup.exe` (installer) or `docconversion-<version>-portable.exe` |
+| Windows on Arm | `docconversion-<version>-arm64-setup.exe` or `docconversion-<version>-arm64-portable.exe` |
+| Linux x64 | `docconversion-<version>.AppImage`, `docconversion_<version>_amd64.deb` or `docconversion-<version>.x86_64.rpm` |
+| Linux arm64 | `docconversion-<version>-arm64.AppImage`, `docconversion_<version>_arm64.deb` or `docconversion-<version>.aarch64.rpm` |
 | macOS, Apple Silicon | `Document Converter-<version>-arm64.dmg` (or the `-arm64-mac.zip`) |
 | macOS, Intel | `Document Converter-<version>.dmg` (or the `-mac.zip`) |
+
+The portable `.exe`, the `.deb` and `.rpm`, and the Arm builds for Windows and Linux are made
+by the release workflow from 1.5.8 on. macOS needs version 12 (Monterey) or
+later.
 
 - **Windows.** Run the installer. It installs for your user only (no
   administrator rights), adds a Start menu entry and a desktop shortcut, adds
   *Document Converter* to the right-click *Open with* menu of the documents it
   reads, and puts the command-line launcher in
-  `<install>\resources\cli\docconv.cmd`.
-- **Linux.** Make the AppImage executable and run it:
+  `<install>\resources\cli\docconv.cmd`. The **portable** `.exe` runs
+  without installing, from anywhere (a USB stick, a folder without
+  administrator rights). It unpacks itself to a temporary folder at every
+  start, so it opens more slowly, and it adds no *Open with* entries, no
+  Start menu entry and no `docconv` launcher.
+- **Linux, `.deb` or `.rpm`.** Install it with the package manager
+  (`sudo apt install ./docconversion_<version>_amd64.deb`, or
+  `sudo dnf install ./docconversion-<version>.x86_64.rpm`). The app goes in
+  `/opt/Document Converter`, with a menu entry, *Open with* for the documents
+  it reads, and `docconversion` on the `PATH`. Remove it with the package
+  manager.
+- **Linux, AppImage.** Make the AppImage executable and run it:
   `chmod +x docconversion-<version>.AppImage && ./docconversion-<version>.AppImage`.
   AppImages need FUSE 2 (`libfuse2`, `libfuse2t64` on Ubuntu 24.04); see
   [Troubleshooting](#troubleshooting). Once run, it is listed under *Open
@@ -625,7 +641,8 @@ The command line is the app itself, started with `convert` as its first word:
 - **Windows:** `<install>\resources\cli\docconv.cmd convert …` (the installer
   puts the app in your user folder, under `%LOCALAPPDATA%\Programs`; add its
   `resources\cli` folder to `PATH` to type `docconv`).
-- **Linux:** `./docconversion-<version>.AppImage convert …`.
+- **Linux:** `./docconversion-<version>.AppImage convert …`, or
+  `docconversion convert …` from the `.deb` or `.rpm`.
 - **macOS:** `"/Applications/Document Converter.app/Contents/MacOS/Document Converter" convert …`.
 - **A development checkout:** `npm run cli -- <args>` (after `npm run build`).
 
@@ -826,8 +843,8 @@ skips the type check and tests, for trying a build, not for a release.
 
 | Script | Makes | Signing |
 | --- | --- | --- |
-| `build-linux.sh` | `dist/docconversion-<version>.AppImage` (x64) | none |
-| `build-windows.ps1` | `dist/docconversion-<version>-setup.exe` (NSIS, x64) | signed when `CSC_LINK` (or `WIN_CSC_LINK`) and `CSC_KEY_PASSWORD` name a code-signing certificate; otherwise unsigned |
+| `build-linux.sh` | `dist/docconversion-<version>.AppImage`, `_amd64.deb` and `.x86_64.rpm` on x64; `-arm64.AppImage`, `_arm64.deb` and `.aarch64.rpm` on arm64. The `.rpm` needs `rpmbuild` (`apt install rpm`) and is skipped, with a note, without it | none |
+| `build-windows.ps1` | `dist/docconversion-<version>-setup.exe` (NSIS) and `-portable.exe` on x64; `-arm64-setup.exe` and `-arm64-portable.exe` on Windows on Arm | signed when `CSC_LINK` (or `WIN_CSC_LINK`) and `CSC_KEY_PASSWORD` name a code-signing certificate; otherwise unsigned |
 | `build-macos.sh` | a `.dmg` and a `.zip` each for Apple Silicon and Intel (`--arch arm64\|x64` for one) | signed with a Developer ID Application certificate in the keychain (or `CSC_LINK`), and notarized when `APPLE_API_KEY`/`APPLE_API_KEY_ID`/`APPLE_API_ISSUER`, `APPLE_ID`/`APPLE_APP_SPECIFIC_PASSWORD`/`APPLE_TEAM_ID` or `APPLE_KEYCHAIN_PROFILE` are set; otherwise ad-hoc signed, with a note |
 
 The version is the one in `package.json`. The scripts do not tag, publish or
@@ -836,10 +853,14 @@ upload anything.
 ### Releasing with GitHub Actions
 
 `.github/workflows/release.yml` runs these three scripts, on Node 26, each on
-a GitHub machine of its own OS. It then attaches the AppImage, the
-Windows installer, and the Mac `.dmg` and `.zip` files for Apple Silicon and
-Intel to the tag's GitHub release. To release, bump the version, add its
-section to `WhatsNew.md`, commit, then tag and push the tag:
+a GitHub machine of its own OS and CPU: Linux and Windows each on x64 and on Arm, plus
+one Mac for both Mac builds. It then attaches every file in the
+[Install](#install) table to the tag's GitHub release. The Linux x64 and Mac
+builds run the type check and unit tests first, and a failure stops the
+release. A separate job also runs them on Windows and on Arm Linux and reports
+failures there without stopping the release, since some tests still assume
+Linux. To release, bump the version, add its section to `WhatsNew.md`, commit,
+then tag and push the tag:
 
 ```
 git tag -a v1.5.8 -m "Document Converter 1.5.8"
@@ -850,7 +871,10 @@ The workflow stops if the tag is not `v` plus the `package.json` version, or if
 `WhatsNew.md` has no section for it. It creates the release, with
 `scripts/build/release-notes.mjs` writing the text from that section, or
 replaces the files of a release that already exists. *Run workflow* on the
-Actions tab, with an existing tag, rebuilds that release's files. Signing uses
+Actions tab, with an existing tag, rebuilds that release's files. A tag is
+built with its own scripts and `electron-builder.yml`. With no tag, it is a
+trial: it builds the branch and keeps the files as the run's artifacts, with
+no release. Signing uses
 the repository secrets `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` (Windows), and
 `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
 `APPLE_TEAM_ID` (macOS) when they are set. Without them, the Windows installer
