@@ -279,7 +279,8 @@ async function main() {
     out.pictureGarbage = await picture(uri('image/webp', Buffer.from('RIFF0000WEBPnot a picture at all')), 5 * 1024 * 1024)
     out.pictureTiff = await picture(uri('image/tiff', Buffer.from('49492a0008000000', 'hex')), 5 * 1024 * 1024)
     // Real TIFFs (Chromium decodes none; the page uses UTIF.js), made here.
-    const { tiff } = await import(require('path').join(__dirname, '..', '..', 'scripts', 'fixtures', 'lib-tiff.mjs'))
+    // A file: URL, not a path: import() takes D:\… for a URL scheme on Windows.
+    const { tiff } = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', '..', 'scripts', 'fixtures', 'lib-tiff.mjs')).href)
     const shade = (x, y) => [(x * 5) & 255, (y * 3) & 255, 160, x < 10 ? 0 : 255]
     out.pictureTiffLzw = await picture(uri('image/tiff', tiff({ width: 300, height: 200, pixel: shade, compression: 'lzw' })), 5 * 1024 * 1024)
     out.pictureTiffAlpha = await picture(uri('image/tiff', tiff({ width: 60, height: 40, pixel: shade, kind: 'rgba', compression: 'deflate' })), 5 * 1024 * 1024)
