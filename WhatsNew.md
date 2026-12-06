@@ -3,6 +3,7 @@
 Release notes for Document Converter, newest first. See the
 [README](README.md) for what the app does and how to use it.
 
+- [1.5.8](#whats-new-in-158)
 - [1.5.7](#whats-new-in-157)
 - [1.5.6](#whats-new-in-156)
 - [1.5.5](#whats-new-in-155)
@@ -15,6 +16,29 @@ Release notes for Document Converter, newest first. See the
 - [1.3](#whats-new-in-13)
 - [1.2](#whats-new-in-12)
 - [1.1](#whats-new-in-11)
+
+## What's new in 1.5.8
+
+- **More downloads.** Each release now has:
+  - a **portable Windows `.exe`** beside the installer. It runs without
+    installing, from any folder or a USB stick. It opens more slowly, because
+    it unpacks itself at every start, and it adds no *Open with* entries, no
+    Start menu entry and no `docconv` launcher.
+  - **`.deb` and `.rpm` packages** for Linux, beside the AppImage. They
+    install with the package manager into `/opt/Document Converter`, with a
+    menu entry, *Open with* for the documents the app reads, and
+    `docconversion` on the `PATH`.
+  - **Linux arm64 builds** (AppImage, `.deb` and `.rpm`). Until now, Linux
+    was built for x64 only. Windows on Arm runs the x64 installer or portable
+    `.exe` under emulation. The Mac builds for Apple Silicon and Intel are
+    unchanged and need macOS 12 or later.
+- **Built by GitHub Actions.** Every file is now built on a GitHub machine of
+  its own OS and CPU, from the release's tag, and the type check and unit
+  tests run before the Linux x64 and Mac builds.
+- **Includes 1.5.7.** The 1.5.7 release was withdrawn before it had all its
+  files. Its changes, Find and replace in the editor and more keyboard
+  shortcuts, are in this release; see
+  [What's new in 1.5.7](#whats-new-in-157).
 
 ## What's new in 1.5.7
 
