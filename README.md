@@ -60,16 +60,16 @@ Download the release for your platform:
 
 | Platform | File |
 | --- | --- |
-| Windows x64 | `docconversion-<version>-setup.exe` (installer) or `docconversion-<version>-portable.exe` |
-| Windows on Arm | `docconversion-<version>-arm64-setup.exe` or `docconversion-<version>-arm64-portable.exe` |
+| Windows x64, and Windows on Arm | `docconversion-<version>-setup.exe` (installer) or `docconversion-<version>-portable.exe` |
 | Linux x64 | `docconversion-<version>.AppImage`, `docconversion_<version>_amd64.deb` or `docconversion-<version>.x86_64.rpm` |
 | Linux arm64 | `docconversion-<version>-arm64.AppImage`, `docconversion_<version>_arm64.deb` or `docconversion-<version>.aarch64.rpm` |
 | macOS, Apple Silicon | `Document Converter-<version>-arm64.dmg` (or the `-arm64-mac.zip`) |
 | macOS, Intel | `Document Converter-<version>.dmg` (or the `-mac.zip`) |
 
-The portable `.exe`, the `.deb` and `.rpm`, and the Arm builds for Windows and Linux are made
-by the release workflow from 1.5.8 on. macOS needs version 12 (Monterey) or
-later.
+The portable `.exe`, the `.deb` and `.rpm`, and the Linux arm64 files are made
+by the release workflow from 1.5.8 on. Windows on Arm runs the x64 files under
+emulation; a native Arm build waits on a fix in a library the app uses.
+macOS needs version 12 (Monterey) or later.
 
 - **Windows.** Run the installer. It installs for your user only (no
   administrator rights), adds a Start menu entry and a desktop shortcut, adds
@@ -853,8 +853,8 @@ upload anything.
 ### Releasing with GitHub Actions
 
 `.github/workflows/release.yml` runs these three scripts, on Node 26, each on
-a GitHub machine of its own OS and CPU: Linux and Windows each on x64 and on Arm, plus
-one Mac for both Mac builds. It then attaches every file in the
+a GitHub machine of its own OS and CPU: Linux on x64 and on Arm; Windows on
+x64; and one Mac for both Mac builds. It then attaches every file in the
 [Install](#install) table to the tag's GitHub release. The Linux x64 and Mac
 builds run the type check and unit tests first, and a failure stops the
 release. A separate job also runs them on Windows and on Arm Linux and reports

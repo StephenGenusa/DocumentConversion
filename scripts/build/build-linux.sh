@@ -68,6 +68,9 @@ echo "Building Document Converter $version for Linux $arch"
 
 # Targets and names: electron-builder.yml's, plus -arm64 on an arm64 AppImage
 # so it does not take the x64 one's name.
+# prebuild:linux names the x64 canvas binding; this makes it the build's own.
+export DOCCONV_TARGET_ARCH="$arch"
+
 # Targets come first: they belong to build:linux's closing --linux.
 builder_args=()
 if ! command -v rpmbuild >/dev/null; then
@@ -99,6 +102,15 @@ step "Building the Linux packages (npm run build:linux)"
 # electron-builder --linux, which gets the arguments after --.
 npm run build:linux -- "${builder_args[@]}"
 
+step "Checking the packaged canvas binding"
+# Without its own binding the app still runs, and silently draws no PDF
+# pictures (scripts/native-for-target.mjs); nothing else would say so.
+unpacked="dist/linux-unpacked"
+[ "$arch" = x64 ] || unpacked="dist/linux-$arch-unpacked"
+binding="$unpacked/resources/app.asar.unpacked/node_modules/@napi-rs/canvas-linux-$arch-gnu/skia.linux-$arch-gnu.node"
+[ -f "$binding" ] || fail "the package has no $arch canvas binding ($binding)"
+echo "  $binding"
+
 if [ "$e2e" = 1 ]; then
   step "Command-line checks (npm run test:cli)"
   npm run test:cli
@@ -117,6 +129,6 @@ for f in dist/*-"$version"*.AppImage dist/*_"$version"_*.deb dist/*-"$version".*
   printf '  %s  %s\n  sha256 %s\n' "$root/$f" "$size" "$sum"
 done
 [ "$found" = 1 ] || fail "no Linux package for $version in dist/"
-echo "  unpacked app: $root/dist/linux-unpacked"
+echo "  unpacked app: $root/$unpacked"
 echo
 echo "Run it with: chmod +x <AppImage> && ./<AppImage>"

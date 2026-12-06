@@ -25,11 +25,17 @@ import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const target = process.argv[2]
-if (!target) {
+const given = process.argv[2]
+if (!given) {
   console.error('usage: node scripts/native-for-target.mjs <napi-target-triple>')
   process.exit(2)
 }
+// The prebuild:<platform> scripts name the x64 triple. A build for arm64 sets
+// DOCCONV_TARGET_ARCH=arm64 (build-linux.sh and build-windows.ps1 do, on an
+// Arm machine) and gets the arm64 one: without it an Arm build installed the
+// x64 binding, which may displace the machine's own.
+const arch = process.env.DOCCONV_TARGET_ARCH
+const target = arch ? given.replace(/-(x64|arm64)(?=-|$)/, `-${arch}`) : given
 
 const { version } = require('@napi-rs/canvas/package.json')
 const pkg = `@napi-rs/canvas-${target}`
@@ -45,4 +51,6 @@ if (existsSync(dir)) {
 // purpose. --no-save keeps it out of package.json and the lockfile, because it
 // is a build input for one target, not a dependency of the app.
 console.log(`installing ${pkg}@${version} for the ${target} package…`)
-execFileSync('npm', ['install', '--no-save', '--force', `${pkg}@${version}`], { stdio: 'inherit' })
+// npm is npm.cmd on Windows, which Node starts only through a shell.
+const win = process.platform === 'win32'
+execFileSync(win ? 'npm.cmd' : 'npm', ['install', '--no-save', '--force', `${pkg}@${version}`], { stdio: 'inherit', shell: win })

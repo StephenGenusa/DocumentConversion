@@ -6,7 +6,7 @@
 #   Linux arm64    docconversion-<v>-arm64.AppImage, docconversion_<v>_arm64.deb,
 #                  docconversion-<v>.aarch64.rpm
 #   Windows x64    docconversion-<v>-setup.exe, docconversion-<v>-portable.exe
-#   Windows arm64  docconversion-<v>-arm64-setup.exe, docconversion-<v>-arm64-portable.exe
+#                  (also what Windows on Arm runs, under emulation)
 #   macOS          Document Converter-<v>[-arm64].dmg and
 #                  Document Converter-<v>[-arm64]-mac.zip (Intel and Apple Silicon;
 #                  macOS 12 or later, Electron's minimum)
@@ -157,7 +157,12 @@ jobs:
       matrix:
         include:
           - { arch: x64, runner: windows-latest }
-          - { arch: arm64, runner: windows-11-arm }
+          # Not arm64 yet: @napi-rs/canvas 0.1.100's win32-arm64 package lacks
+          # its icudtl.dat, and the app crashed laying out text ("SkIcuLoader:
+          # datafile missing", Windows Arm CI, 2026-12-06). Canvas 1.1 and later
+          # ship it. With canvas upgraded, add
+          #   - { arch: arm64, runner: windows-11-arm }
+          # here and to `tests`; build-windows.ps1 already builds arm64.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -244,7 +249,6 @@ jobs:
       matrix:
         include:
           - { name: Windows x64, runner: windows-latest }
-          - { name: Windows arm64, runner: windows-11-arm }
           - { name: Linux arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45

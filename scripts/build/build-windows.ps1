@@ -78,6 +78,9 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
 $Version = (& node -p "require('./package.json').version").Trim()
 Write-Host "Building Document Converter $Version for Windows $BuildArch"
 
+# prebuild:win names the x64 canvas binding; this makes it the build's own.
+$env:DOCCONV_TARGET_ARCH = $BuildArch
+
 # electron-builder.yml's targets and names, plus -arm64 on an arm64 build so
 # its files do not take the x64 ones' names.
 $BuilderArgs = @("--$BuildArch")
@@ -118,6 +121,14 @@ Step 'Building the installer and portable exe (npm run build:win)'
 # which gets the arguments after --.
 Invoke-Checked $Npm (@('run', 'build:win', '--') + $BuilderArgs)
 
+Step 'Checking the packaged canvas binding'
+# Without its own binding the app still runs, and silently draws no PDF
+# pictures (scripts/native-for-target.mjs); nothing else would say so.
+$Unpacked = if ($BuildArch -eq 'x64') { 'dist\win-unpacked' } else { "dist\win-$BuildArch-unpacked" }
+$Binding = Join-Path $Unpacked "resources\app.asar.unpacked\node_modules\@napi-rs\canvas-win32-$BuildArch-msvc\skia.win32-$BuildArch-msvc.node"
+if (-not (Test-Path $Binding)) { Fail "the package has no $BuildArch canvas binding ($Binding)" }
+Write-Host "  $Binding"
+
 if ($E2E) {
   Step 'Command-line checks (npm run test:cli)'
   Invoke-Checked $Npm @('run', 'test:cli')
@@ -135,5 +146,5 @@ foreach ($f in $Found) {
   Write-Host "  $($f.FullName)  $mb"
   Write-Host "  sha256 $sum"
 }
-Write-Host "  unpacked app: $(Join-Path $Root 'dist\win-unpacked')"
+Write-Host "  unpacked app: $(Join-Path $Root $Unpacked)"
 if (-not $HasCert) { Write-Host ''; Write-Host 'This build is not code signed; see the Signing note above.' }

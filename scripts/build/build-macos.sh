@@ -130,6 +130,18 @@ npm run build
 step "Packaging: dmg and zip (${arch_flags[*]})"
 npx --no-install electron-builder --mac dmg zip "${arch_flags[@]}" ${sign_flags[@]+"${sign_flags[@]}"}
 
+step "Checking the packaged canvas bindings"
+# Without its own binding the app still runs, and silently draws no PDF
+# pictures (scripts/native-for-target.mjs); nothing else would say so.
+for n in "${natives[@]}"; do
+  a="${n#darwin-}"
+  unpacked="dist/mac"
+  [ "$a" = x64 ] || unpacked="dist/mac-$a"
+  binding="$unpacked/Document Converter.app/Contents/Resources/app.asar.unpacked/node_modules/@napi-rs/canvas-$n/skia.$n.node"
+  [ -f "$binding" ] || fail "the $a app has no canvas binding ($binding)"
+  echo "  $binding"
+done
+
 if [ "$e2e" = 1 ]; then
   step "Command-line checks (npm run test:cli)"
   npm run test:cli
