@@ -108,8 +108,19 @@ export function createIntake(handlers: IntakeHandlers) {
     for (const l of loaded ?? []) await accept(l.base64, l.detected, l.filename, l.sourceDir, l.handle)
   }
 
+/** Sniff only the header of large dropped files first so unsupported media never loads into RAM. */
+const HEADER_SNIFF_BYTES = 65_536
+
   async function handleFiles(files: File[]): Promise<void> {
     for (const file of files) {
+      if (file.size > HEADER_SNIFF_BYTES && typeof file.slice === 'function') {
+        const headBase64 = arrayBufferToBase64(await file.slice(0, HEADER_SNIFF_BYTES).arrayBuffer())
+        const headDetected = await window.api.detect({ base64: headBase64, filename: file.name })
+        if (headDetected.kind === 'unsupported') {
+          onNotice(file.name ? `${file.name}: ${headDetected.reason}` : headDetected.reason)
+          continue
+        }
+      }
       const base64 = arrayBufferToBase64(await file.arrayBuffer())
       const detected = await window.api.detect({ base64, filename: file.name })
       // A dropped File carries no path of its own; only the preload can say

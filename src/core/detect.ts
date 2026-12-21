@@ -473,6 +473,115 @@ export function looksLikeVcard(bytes: Buffer): boolean {
   return head.some((l) => /^\s*BEGIN:VCARD\s*$/i.test(l))
 }
 
+/**
+ * Detect known unsupported binary containers (video, audio, non-ZIP archives,
+ * executables) by magic bytes, returning a clear user-facing reason.
+ * Runs after `sniffBinary` so supported formats (AVIF, HEIC, WebP, ZIP, etc.)
+ * are already handled.
+ */
+function sniffUnsupportedBinary(bytes: Buffer, filename?: string): DetectResult | null {
+  const ext = filename ? /\.([a-z0-9]+)$/i.exec(filename.trim())?.[1]?.toLowerCase() : undefined
+  // ISO-BMFF container (MP4, M4V, MOV, M4A, 3GP — HEIC and AVIF were handled earlier).
+  if (bytes.length >= 12 && bytes.toString('latin1', 4, 8) === 'ftyp') {
+    const brand = bytes.toString('latin1', 8, 12)
+    if (ext === 'm4a' || ext === 'm4b' || brand === 'M4A ' || brand === 'M4B ' || brand === 'M4P ') {
+      return unsupported('Audio files (.m4a) are not supported')
+    }
+    const label = ext ? `(.${ext})` : '(MP4/MOV)'
+    return unsupported(`Video files ${label} are not supported`)
+  }
+  // EBML (Matroska / WebM).
+  if (hasMagic(bytes, [0x1a, 0x45, 0xdf, 0xa3])) {
+    const label = ext ? `(.${ext})` : '(MKV/WebM)'
+    return unsupported(`Video files ${label} are not supported`)
+  }
+  // RIFF media containers (WebP was already matched by pictureMime).
+  if (bytes.length >= 12 && bytes.toString('latin1', 0, 4) === 'RIFF') {
+    const form = bytes.toString('latin1', 8, 12)
+    if (form === 'AVI ') return unsupported('Video files (.avi) are not supported')
+    if (form === 'WAVE') return unsupported('Audio files (.wav) are not supported')
+  }
+  // Audio formats: MP3 (ID3 tag or MPEG frame sync), FLAC, OGG.
+  if (bytes.length >= 4 && bytes.toString('latin1', 0, 3) === 'ID3' && hasControlBytes(bytes)) {
+    return unsupported('Audio files (.mp3) are not supported')
+  }
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0xff &&
+    (bytes[1] === 0xfb || bytes[1] === 0xfa || bytes[1] === 0xf3 || bytes[1] === 0xf2) &&
+    !isUtf16Text(bytes) &&
+    hasControlBytes(bytes)
+  ) {
+    return unsupported('Audio files (.mp3) are not supported')
+  }
+  if (bytes.length >= 4 && bytes.toString('latin1', 0, 4) === 'fLaC' && hasControlBytes(bytes)) {
+    return unsupported('Audio files (.flac) are not supported')
+  }
+  if (bytes.length >= 4 && bytes.toString('latin1', 0, 4) === 'OggS' && hasControlBytes(bytes)) {
+    return unsupported('Audio and video files (.ogg) are not supported')
+  }
+  // Non-ZIP compressed archives.
+  if (
+    hasMagic(bytes, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]) ||
+    hasMagic(bytes, [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07]) ||
+    hasMagic(bytes, [0x1f, 0x8b]) ||
+    hasMagic(bytes, [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]) ||
+    hasMagic(bytes, [0x28, 0xb5, 0x2f, 0xfd]) ||
+    (bytes.length >= 4 && bytes.toString('latin1', 0, 3) === 'BZh' && hasControlBytes(bytes))
+  ) {
+    return unsupported('This archive format is not supported (only .zip archives are expanded)')
+  }
+  // Executables and compiled bytecode: ELF, Mach-O, WebAssembly, Java class, Windows PE.
+  if (
+    hasMagic(bytes, [0x7f, 0x45, 0x4c, 0x46]) ||
+    hasMagic(bytes, [0xfe, 0xed, 0xfa, 0xce]) ||
+    hasMagic(bytes, [0xfe, 0xed, 0xfa, 0xcf]) ||
+    hasMagic(bytes, [0xce, 0xfa, 0xed, 0xfe]) ||
+    hasMagic(bytes, [0xcf, 0xfa, 0xed, 0xfe]) ||
+    hasMagic(bytes, [0x00, 0x61, 0x73, 0x6d]) ||
+    hasMagic(bytes, [0xca, 0xfe, 0xba, 0xbe]) ||
+    (bytes.length >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a && hasControlBytes(bytes))
+  ) {
+    return unsupported('Executable and compiled binary files are not supported')
+  }
+  return null
+}
+
+/** True for UTF-16 text (with a BOM, or BOM-less with strong alternating NUL parity). */
+function isUtf16Text(bytes: Buffer): boolean {
+  if (bytes.length >= 2 && ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff))) {
+    return true
+  }
+  const sample = bytes.subarray(0, 1024)
+  if (sample.length < 16) return false
+  let even = 0
+  let odd = 0
+  for (let i = 0; i < sample.length; i++) {
+    if (sample[i] !== 0) continue
+    if (i % 2 === 0) even++
+    else odd++
+  }
+  const nuls = even + odd
+  if (nuls * 5 < sample.length) return false
+  return odd >= 8 * even || even >= 8 * odd
+}
+
+/** NUL or non-text C0/DEL control bytes in the first 8 KiB (permits UTF-8 and Windows-1252 printable text). */
+function hasControlBytes(bytes: Buffer): boolean {
+  const head = bytes.subarray(0, 8192)
+  for (const b of head) {
+    if (b < 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0b && b !== 0x0c && b !== 0x0d && b !== 0x1b) return true
+    if (b === 0x7f) return true
+  }
+  return false
+}
+
+/** True when bytes look like an unrecognized binary file rather than text (UTF-8, UTF-16, or single-byte text). */
+function looksBinaryContent(bytes: Buffer): boolean {
+  if (bytes.length === 0 || isUtf16Text(bytes)) return false
+  return hasControlBytes(bytes)
+}
+
 export function detect(bytes: Buffer, filename?: string): DetectResult {
   // A SQLite database is what its first 16 bytes say, whatever its name
   // (.db, .sqlite3, an app's own extension, none), so this runs before any
@@ -508,6 +617,12 @@ export function detect(bytes: Buffer, filename?: string): DetectResult {
   }
   const sniffed = sniffBinary(bytes, filename)
   if (sniffed) return sniffed
+  const unsupportedBin = sniffUnsupportedBinary(bytes, filename)
+  if (unsupportedBin) return unsupportedBin
+  if (looksBinaryContent(bytes)) {
+    const ext = filename ? /\.([a-z0-9]+)$/i.exec(filename.trim())?.[1]?.toLowerCase() : undefined
+    return unsupported(ext ? `Binary files (.${ext}) are not supported` : 'Binary files of this type are not supported')
+  }
   const text = bytes.toString('utf8')
   if (/^BEGIN:VCALENDAR/im.test(text.slice(0, 512))) return ok('ics')
   if (looksLikeVcard(bytes)) return ok('vcard')

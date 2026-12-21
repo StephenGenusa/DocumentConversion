@@ -3,6 +3,7 @@
 Release notes for Document Converter, newest first. See the
 [README](README.md) for what the app does and how to use it.
 
+- [1.6.1](#whats-new-in-161)
 - [1.6.0](#whats-new-in-160)
 - [1.5.8](#whats-new-in-158)
 - [1.5.7](#whats-new-in-157)
@@ -17,6 +18,20 @@ Release notes for Document Converter, newest first. See the
 - [1.3](#whats-new-in-13)
 - [1.2](#whats-new-in-12)
 - [1.1](#whats-new-in-11)
+
+## What's new in 1.6.1
+
+- **Unsupported media and binary files are refused cleanly.** Dropping a video
+  (`.mp4`, `.mov`, `.mkv`, `.webm`, `.avi`), audio file (`.mp3`, `.m4a`,
+  `.wav`, `.flac`, `.ogg`), non-ZIP archive (`.7z`, `.rar`, `.gz`, `.xz`,
+  `.bz2`), executable, or other unrecognized binary file previously fell
+  through to text heuristics and was often misread as Markdown or plain text.
+  The detector now rejects those binary formats with a clear message while
+  continuing to accept UTF-8, UTF-16, and Windows-1252 text files.
+- **Fast header-first drop check for large files.** Dropped files larger than
+  64 KiB now have their header sniffed before reading the full file, so
+  dropping a large unsupported video or archive is rejected immediately
+  without loading it into memory.
 
 ## What's new in 1.6.0
 
