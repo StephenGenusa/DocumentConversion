@@ -46,6 +46,8 @@ export function cliConvertOptions(
         landscape: req.orientation === 'landscape' ? true : req.orientation === 'portrait' ? false : undefined,
         headerFooter: req.headerFooter ? true : req.noHeaderFooter ? false : undefined,
       },
+      documentTheme: req.theme,
+      slides: { theme: req.slideTheme },
       renderedFormat: req.diagrams,
       read: {
         jsonAs: req.jsonAs,
@@ -60,7 +62,8 @@ export function cliConvertOptions(
     notes,
     options: {
       pdf: merged.pdf,
-      slides: { splitOn: req.split ?? 'auto' },
+      slides: { splitOn: req.split ?? 'auto', theme: merged.slideTheme },
+      documentTheme: merged.documentTheme,
       renderedFormat: merged.renderedFormat,
       // The settings with no control on the window's screen: mergeSettings
       // never takes them from a request, so the flags are applied here.

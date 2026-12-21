@@ -4,6 +4,7 @@ import { textContent } from 'domutils'
 import render from 'dom-serializer'
 import type { AnyNode, Element } from 'domhandler'
 import { SPEAKER_NOTES_TAG } from './speaker-notes'
+import { normalizeSlideTheme, type SlideTheme } from './themes'
 
 /**
  * Cutting the hub into slides.
@@ -34,6 +35,7 @@ export interface Slide {
 
 export interface SlideOptions {
   splitOn?: SplitOn
+  theme?: SlideTheme
 }
 
 const isElement = (node: AnyNode): node is Element => isTag(node)
@@ -119,8 +121,11 @@ export function splitSlides(html: string, options: SlideOptions = {}): Slide[] {
  * unrecognized value falls back to `auto` rather than reaching the splitter and
  * silently producing a one-slide deck.
  */
-export function normalizeSlideOptions(value: unknown): { splitOn: SplitOn } {
-  const raw = (value as { splitOn?: unknown } | undefined)?.splitOn
+export function normalizeSlideOptions(value: unknown, defaultTheme?: SlideTheme): { splitOn: SplitOn; theme?: SlideTheme } {
+  const obj = value as { splitOn?: unknown; theme?: unknown } | undefined
+  const raw = obj?.splitOn
   const valid: SplitOn[] = ['auto', 'hr', 'h1', 'h2']
-  return { splitOn: valid.includes(raw as SplitOn) ? (raw as SplitOn) : 'auto' }
+  const splitOn = valid.includes(raw as SplitOn) ? (raw as SplitOn) : 'auto'
+  const theme = obj?.theme !== undefined ? normalizeSlideTheme(obj.theme) : defaultTheme
+  return theme ? { splitOn, theme } : { splitOn }
 }

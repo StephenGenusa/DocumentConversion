@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir } from 'fs/promises'
 import { basename, dirname, join, resolve } from 'path'
 import { app } from 'electron'
 import { parseArgs, USAGE, checkFlagScope, type CliRequest } from '../cli/args'
+import { formatCliError, formatCliNote, formatCliSummary, useColor } from '../cli/format'
 import { cliConvertOptions } from '../cli/options'
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings'
 import { readSettingsFile, SETTINGS_FILE } from './settings'
@@ -83,7 +84,11 @@ export async function runCli(argv: string[]): Promise<number> {
     console.error(`${built.message}\n\n${USAGE}`)
     return 2
   }
-  for (const note of built.notes) console.error(`NOTE settings: ${note}`)
+  const color = useColor(Boolean(process.stderr.isTTY))
+  const startedAt = Date.now()
+  let writtenFiles = 0
+  let writtenBytes = 0
+  for (const note of built.notes) console.error(formatCliNote('settings', note, color))
   const opts = built.options
 
   let failed = 0
@@ -96,7 +101,7 @@ export async function runCli(argv: string[]): Promise<number> {
         ? ` Try: --page ${suggestion.pageSize} --orientation ${suggestion.landscape ? 'landscape' : 'portrait'}`
         : ''
       // Some advice already ends its sentence; don't print "..".
-      console.error(`NOTE ${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'}${flags}`)
+      console.error(formatCliNote(name, `${message}${/[.!?]$/.test(message) ? '' : '.'}${flags}`, color))
     }
 
   /**
@@ -127,7 +132,7 @@ export async function runCli(argv: string[]): Promise<number> {
       }
       loaded.push({ path: input, source: det.format })
     } catch (err) {
-      console.error(`ERROR ${input}: ${(err as Error).message}`)
+      console.error(formatCliError(`${input}: ${(err as Error).message}`, color))
       failed++
     }
   }
@@ -174,6 +179,8 @@ export async function runCli(argv: string[]): Promise<number> {
     }
     await mkdir(dirname(resolve(outPath)), { recursive: true })
     await writeFile(outPath, bytes)
+    writtenFiles++
+    writtenBytes += bytes.length
     console.log(outPath)
   }
 
@@ -207,8 +214,11 @@ export async function runCli(argv: string[]): Promise<number> {
       )
       await writeOut(req.out!, out.parts[0].bytes)
     } catch (err) {
-      console.error(`ERROR merge: ${(err as Error).message}`)
+      console.error(formatCliError(`merge: ${(err as Error).message}`, color))
       return 1
+    }
+    if (process.stderr.isTTY) {
+      console.error(formatCliSummary({ written: writtenFiles, failed, bytes: writtenBytes, elapsedMs: Date.now() - startedAt }, color))
     }
     return failed ? 1 : 0
   }
@@ -248,9 +258,12 @@ export async function runCli(argv: string[]): Promise<number> {
         )
       }
     } catch (err) {
-      console.error(`ERROR ${f.path}: ${(err as Error).message}`)
+      console.error(formatCliError(`${f.path}: ${(err as Error).message}`, color))
       failed++
     }
+  }
+  if (process.stderr.isTTY) {
+    console.error(formatCliSummary({ written: writtenFiles, failed, bytes: writtenBytes, elapsedMs: Date.now() - startedAt }, color))
   }
   return failed ? 1 : 0
 }

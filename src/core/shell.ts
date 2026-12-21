@@ -2,6 +2,7 @@ import hljs, { EREADER_HLJS_CSS, HLJS_CSS } from './hljs'
 import { highlightMarkup } from './code-markup'
 import { footnotesForOutput } from './footnotes'
 import { headingAnchorsForOutput } from './heading-anchors'
+import { documentThemeCss, type DocumentTheme } from './themes'
 import type { HubDocument, TargetFormat } from './types'
 
 export interface ShellOptions {
@@ -15,6 +16,8 @@ export interface ShellOptions {
   codePalette?: 'screen' | 'ereader'
   /** Code colored by language (pdf and html): on unless false (ConvertOptions.codeColor). */
   codeColor?: boolean
+  /** Visual document theme preset (pdf and html). */
+  theme?: DocumentTheme
   /** The document is pictures alone, one a page (lone-picture.ts), each printed filling its page: the PDF writer says. */
   fillPage?: boolean
   /**
@@ -310,6 +313,11 @@ export function renderDocumentShell(doc: HubDocument, opts?: ShellOptions): stri
   const title = escapeHtml(doc.title?.trim() || 'Document')
   let body = doc.html
   let css = BASE_CSS
+  // Apply curated document theme when rendering prose (never over full-bleed lone-picture pages).
+  if (opts?.theme && !opts.fillPage) {
+    const themeCss = documentThemeCss(opts.theme)
+    if (themeCss) css += themeCss
+  }
   // The reading-width cage is right for prose and wrong for data: a wide
   // table needs the whole page, and anything past the edge is clipped away.
   if (body.includes('<table')) css += '\n  body { max-width: none; }\n'

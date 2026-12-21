@@ -4,6 +4,7 @@ Berlin, Germany
 Braddock, Sunil
 Brandt, Ilva
 Catalog, Description
+Claude, Claude
 Element, Text
 Excel, Kindle
 Ferrow, Petra
@@ -14,6 +15,7 @@ Larkspur, Odile
 Lead, Platform
 Markdown, Quarto
 Menlo, Consolas
+Mermaid, Graphviz
 Mission, Company
 Node, Extension
 Ostrander, Mireille
@@ -27,7 +29,9 @@ Surname, Given
 Teams, Word
 Thanks, Iris
 Thanks, Petra
+User, Claude
 Vellum, Iris
+Web, Claude
 Windows, Linux
 Word, Markdown
 Word, Teams

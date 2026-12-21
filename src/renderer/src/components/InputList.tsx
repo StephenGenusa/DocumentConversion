@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import type { ReadOptions, SourceFormat } from '../../../preload/types'
 import { showsInput } from '../lib/controls'
+import { IconGrip } from './editor-icons'
 
 import type { ListItem } from '../lib/items'
 
@@ -46,6 +48,7 @@ export function InputList({
   onModeChange,
   onHeadingsChange,
   onMove,
+  onReorder,
   onRemove,
   onEdit,
   onImageModeChange,
@@ -60,6 +63,7 @@ export function InputList({
   onModeChange: (m: 'batch' | 'merge') => void
   onHeadingsChange: (v: boolean) => void
   onMove: (id: string, dir: -1 | 1) => void
+  onReorder?: (fromIndex: number, toIndex: number) => void
   onRemove: (id: string) => void
   onEdit: (id: string) => void
   onImageModeChange: (id: string, m: 'embed' | 'ocr') => void
@@ -68,6 +72,9 @@ export function InputList({
   onAddClipboard: () => void
   onClear: () => void
 }): React.JSX.Element {
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [overIndex, setOverIndex] = useState<number | null>(null)
+
   return (
     <div className="card">
       <div className="card__row">
@@ -83,7 +90,39 @@ export function InputList({
       </div>
       <ul className="input-list">
         {items.map((item, i) => (
-          <li key={item.id} className="input-list__row">
+          <li
+            key={item.id}
+            draggable={true}
+            className={`input-list__row${dragIndex === i ? ' input-list__row--dragging' : ''}${
+              overIndex === i && dragIndex !== null && dragIndex !== i ? ' input-list__row--drop-target' : ''
+            }`}
+            onDragStart={(e) => {
+              setDragIndex(i)
+              e.dataTransfer?.setData('text/plain', String(i))
+            }}
+            onDragOver={(e) => {
+              if (dragIndex === null) return
+              e.preventDefault()
+              e.stopPropagation()
+              if (overIndex !== i) setOverIndex(i)
+            }}
+            onDrop={(e) => {
+              if (dragIndex === null) return
+              e.preventDefault()
+              e.stopPropagation()
+              const from = dragIndex
+              setDragIndex(null)
+              setOverIndex(null)
+              if (from !== i) onReorder?.(from, i)
+            }}
+            onDragEnd={() => {
+              setDragIndex(null)
+              setOverIndex(null)
+            }}
+          >
+            <span className="input-list__handle" aria-hidden="true" title="Drag to reorder">
+              <IconGrip />
+            </span>
             <span className="input-list__badge">{SHORT[item.source]}</span>
             <span className="input-list__name" title={item.label}>
               {item.label}

@@ -1,27 +1,38 @@
-# Document Converter - The Conversion Utility You Thought You Didn't Need
+<p align="center">
+  <img src="resources/icon.png" alt="Document Converter icon" width="84" height="84" />
+</p>
 
-As the number of markdown documents have increased, as I increasingly get rich 
-formatted messages where I want to preserve the original formatting, I found
-myself going through too many repetitive steps to get a document from one format
-to another -- often to a nice looking PDF -- but I deal with data in many formats
-and I wanted a simple-to-use "swiss army knife" to make my life easier.
+<h1 align="center">Document Converter</h1>
 
-This program will convert documents between 31 input formats and 12 output formats 
-on your own machine. Your documents are never uploaded, there is no account and no
-telemetry. The app goes to the network for three things: a web page you ask it
-to fetch, the images a document or a paste refers to by web address (so they
-can be embedded in the output), and an OCR language pack you select. Remote
-images in email and calendar invitations are never fetched. See
-[Images and the network](#images-and-the-network).
+<p align="center">
+  <strong>The offline conversion utility you thought you didn't need.</strong><br />
+  Convert 31 input formats, web pages, and the clipboard into styled PDFs, Word, Markdown, HTML, EPUB, Kindle, reveal.js slides, and tables — entirely on your own machine.
+</p>
 
-![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Platform: Windows | Linux | macOS](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgray.svg)
-![Electron 43](https://img.shields.io/badge/electron-43-47848F.svg)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.0-blue.svg" alt="License: MITNC-1.0" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgray.svg" alt="Platform: Windows | Linux | macOS" />
+  <img src="https://img.shields.io/badge/electron-43-47848F.svg" alt="Electron 43" />
+  <img src="https://img.shields.io/badge/100%25%20local-no%20uploads-4f46e5.svg" alt="100% Local - No Uploads" />
+</p>
+
+| Private & offline | Styled outputs | Rich built-in editor |
+| --- | --- | --- |
+| Runs locally with bundled English OCR, MathJax, Mermaid, Graphviz, and SQLite — no accounts, no uploads, no telemetry. | Choose curated document styles (*Clean*, *Editorial*, *Technical*, *Modern accent*, *Compact*) and slide themes (*Minimal light*, *Dark slate*, *Midnight indigo*, *Warm paper*). | Paste AI answers, web pages, or open any file to trim and format with live diagram/math rendering, Find & Replace, and live word/element counts before saving. |
 
 ![The start screen: drop files or text, open files, paste from the clipboard or fetch a URL](docs/screenshots/app-start.png)
 
-Online converters upload the file you give them. This one does the conversion
-locally, and the code that does it is in this repository.
+As the number of markdown documents has increased, and as rich formatted
+messages have become routine, I found myself going through too many repetitive
+steps to get a document from one format to another — often to a clean,
+well-styled PDF. This program is a local "swiss army knife" that converts
+between 31 input formats and 12 output formats right on your computer.
+
+The app goes to the network for only three things: a web page you ask it to
+fetch, images a document or paste refers to by web address (so they can be
+embedded in the output), and an OCR language pack you explicitly download.
+Remote images in email and calendar invitations are never fetched. See
+[Images and the network](#images-and-the-network).
 
 ---
 
@@ -589,6 +600,9 @@ says which outputs it affects.
 
 | Section | Setting | Default | What it does |
 | --- | --- | --- | --- |
+| Appearance | App theme | Match system | Choose *Match system*, *Light*, or *Dark* mode for the desktop window; also toggleable from the header button |
+| Appearance | Default document style | Clean (default) | Typography and visual preset (*Clean*, *Editorial*, *Technical*, *Modern accent*, or *Compact*) for PDF, HTML, and EPUB outputs; overridable per session |
+| Appearance | Default slide theme | Minimal light | Color palette and typography (*Minimal light*, *Dark slate*, *Midnight indigo*, or *Warm paper*) for reveal.js decks; dark themes automatically use dark code highlighting |
 | Pictures | Pictures the output can't hold | Automatic | A picture the output can't hold as it is (a TIFF in a PDF, a WebP in a Kindle book) is converted. Automatic makes it PNG, which keeps every pixel, when it is a screenshot, line art, a diagram, a scan or a GIF (few colors or large flat areas), and JPG, much smaller, when it is a photograph; JPG or PNG makes every one that kind. Pictures with see-through parts always stay PNG; drawings (EMF, WMF, SVG) stay SVG where the output allows it, otherwise PNG |
 | Web | Fetch pictures from the web | on | Off, web pictures in documents, pastes and web pages are not downloaded; each becomes its description, and the result says how many. A web page opened from an address is still fetched. Email and calendar never load web pictures, whatever this says |
 | Web | Allow pictures from your local network | on | Off, intranet addresses are refused too (pictures, and web pages opened from an address). Shown only while fetching is on |
@@ -627,9 +641,10 @@ format (see [Command line](#command-line)). Every setting also has a flag.
 ```
 docconv convert <inputs...> --to <txt|md|docx|pdf|html|epub|revealjs|azw3|azw4|csv|json|xlsx>
   [--out <fileOrDir>] [--from <format>] [--merge] [--no-headings] [--table N]
-  [--split <auto|hr|h1|h2>] [--diagrams <svg|png>] [--scale 1.25] [--page A4]
-  [--orientation <auto|portrait|landscape>] [--landscape] [--header-footer]
-  [--no-header-footer] [--ocr] [--ocr-lang <code>]
+  [--split <auto|hr|h1|h2>] [--theme <clean|editorial|technical|modern|compact>]
+  [--slide-theme <light|slate|midnight|paper>] [--diagrams <svg|png>]
+  [--scale 1.25] [--page A4] [--orientation <auto|portrait|landscape>]
+  [--landscape] [--header-footer] [--no-header-footer] [--ocr] [--ocr-lang <code>]
   [--pictures <auto|jpg|png>] [--fetch] [--no-fetch] [--local-network]
   [--no-local-network] [--code-color] [--no-code-color]
   [--json-as <table|text>] [--no-timestamps] [--sqlite-views]
@@ -649,13 +664,13 @@ The command line is the app itself, started with `convert` as its first word:
 `--help` and `--version` work without `convert`. Examples:
 
 ```
-docconv convert report.docx --to pdf --page A4
+docconv convert report.docx --to pdf --page A4 --theme modern
 docconv convert notes.md --to docx --out notes.docx --settings app
 docconv convert scan.tiff --to txt --ocr --ocr-lang deu
 docconv convert a.md b.md c.md --to pdf --merge --out handbook.pdf
 docconv convert *.html --to epub --out books/ --no-fetch
 docconv convert sales.xlsx --to csv --table 2 --out sales.csv
-docconv convert talk.md --to revealjs --split h2 --diagrams png
+docconv convert talk.md --to revealjs --split h2 --slide-theme slate --diagrams png
 docconv convert app.sqlite --to xlsx --sqlite-views --out app.xlsx
 ```
 
@@ -678,6 +693,8 @@ docconv convert app.sqlite --to xlsx --sqlite-views --out app.xlsx
   For docx it turns Word's page the same way.
 - `--table N` picks one table, for csv and json output only.
 - `--split` chooses where a new slide starts, for the `revealjs` target.
+- `--theme` sets the document style (`clean`, `editorial`, `technical`, `modern`, or `compact`) for `pdf`, `html`, and `epub` outputs.
+- `--slide-theme` sets the deck color palette (`light`, `slate`, `midnight`, or `paper`) for `revealjs` output.
 - `--merge` cannot be combined with csv, json or xlsx.
 - A picture the output can't hold (a TIFF in a PDF, a BMP in an EPUB) is
   converted as in the app: by default (`--pictures auto`) to PNG when it is a
@@ -929,7 +946,7 @@ is unsigned and the Mac app is ad-hoc signed.
 
 ## License
 
-[MIT](LICENSE) © Stephen Genusa
+[MITNC-1.0](LICENSE) © Stephen Genusa
 
 The app ships many open-source components, each under its own license; Help →
 About lists every one with its license text, and the build writes the same

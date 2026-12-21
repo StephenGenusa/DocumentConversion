@@ -2,6 +2,7 @@ import { splitSlides, type SplitOn } from '../slides'
 import { footnotesForOutput } from '../footnotes'
 import { headingAnchorsForOutput } from '../heading-anchors'
 import { escapeHtml, highlightCodeBlocks, markTaskLists } from '../shell'
+import { slideThemeCss } from '../themes'
 import { DARK_CODE_GROUND, DARK_CODE_TEXT, HLJS_CSS, HLJS_DARK_CSS } from '../hljs'
 import { relativeLuminance } from '../css-color'
 import { REVEAL_CSS, REVEAL_JS, REVEAL_NOTES_PLUGIN, REVEAL_VERSION } from '../assets/reveal.generated'
@@ -189,6 +190,9 @@ export async function writeRevealJs(doc: HubDocument, opts?: ConvertOptions): Pr
           .join('\n')
       : '<section><p>This document had no content to put on a slide.</p></section>'
 
+  const themeCss = slideThemeCss(opts?.slides?.theme)
+  const combinedThemeCss = `${REVEAL_CSS}\n${themeCss}`
+
   return Buffer.from(
     `<!doctype html>
 <html lang="en">
@@ -198,8 +202,9 @@ export async function writeRevealJs(doc: HubDocument, opts?: ConvertOptions): Pr
 <title>${escapeHtml(title)}</title>
 <!-- reveal.js ${REVEAL_VERSION}, MIT, (C) Hakim El Hattab and contributors -->
 <style>${REVEAL_CSS}</style>
+<style>${themeCss}</style>
 <style>${DECK_CSS}${sectionHeadingsCss(slides.map((s) => s.html))}</style>
-${colored ? `<style>${codeCss(REVEAL_CSS)}</style>\n` : ''}</head>
+${colored ? `<style>${codeCss(combinedThemeCss)}</style>\n` : ''}</head>
 <body>
 <div class="reveal"><div class="slides">
 ${sections}

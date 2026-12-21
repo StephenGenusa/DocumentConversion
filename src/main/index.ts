@@ -27,6 +27,7 @@ import { runCli } from './cli-run'
 import { folderOf, inputBytes, readHandle, registerPath, stampOf } from './file-handles'
 import { createOpenQueue, pathsFromArgs } from './launch-files'
 import { isBinaryTarget } from '../core/target-validity'
+import { outputMeta } from '../core/output-meta'
 import { expandZipArchive } from '../core/zip-expand'
 
 interface BatchItemPayload {
@@ -647,6 +648,7 @@ function registerIpc(settings: SettingsStore): void {
         target,
         pdf,
         slides,
+        documentTheme,
         renderedFormat,
         ocr,
         ocrLanguage,
@@ -660,6 +662,7 @@ function registerIpc(settings: SettingsStore): void {
         target: TargetFormat
         pdf?: unknown
         slides?: unknown
+        documentTheme?: unknown
         renderedFormat?: unknown
         ocr?: unknown
         ocrLanguage?: unknown
@@ -695,7 +698,7 @@ function registerIpc(settings: SettingsStore): void {
       }
       try {
         // The settings as they are now; a change during the job is for the next one.
-        const opts = conversionOptions(settings.get(), { pdf, slides, renderedFormat, ocr, ocrLanguage, read })
+        const opts = conversionOptions(settings.get(), { pdf, slides, documentTheme, renderedFormat, ocr, ocrLanguage, read })
         const bytes = await inputBytes({ base64, handle })
         ctx.sourceDir = folderOf(handle)
         if (target === 'html') {
@@ -733,6 +736,7 @@ function registerIpc(settings: SettingsStore): void {
         target,
         pdf,
         slides,
+        documentTheme,
         renderedFormat,
         ocr,
         ocrLanguage,
@@ -747,6 +751,7 @@ function registerIpc(settings: SettingsStore): void {
         target: TargetFormat
         pdf?: unknown
         slides?: unknown
+        documentTheme?: unknown
         renderedFormat?: unknown
         ocr?: unknown
         ocrLanguage?: unknown
@@ -774,7 +779,7 @@ function registerIpc(settings: SettingsStore): void {
           : {}),
       }
       try {
-        const opts = conversionOptions(settings.get(), { pdf, slides, renderedFormat, ocr, ocrLanguage, read })
+        const opts = conversionOptions(settings.get(), { pdf, slides, documentTheme, renderedFormat, ocr, ocrLanguage, read })
         const bytes = await inputBytes({ base64, handle })
         ctx.sourceDir = folderOf(handle)
         const out = await runConversion(bytes, filename, source, target, opts, ctx)
@@ -796,7 +801,14 @@ function registerIpc(settings: SettingsStore): void {
           await writeFile(p, part.bytes)
           paths.push(p)
         }
-        return { status: 'saved' as const, path: paths[0], paths, advice, ...(notes.length ? { notes } : {}) }
+        return {
+          status: 'saved' as const,
+          path: paths[0],
+          paths,
+          ...outputMeta(target, out.parts),
+          advice,
+          ...(notes.length ? { notes } : {}),
+        }
       } catch (err) {
         const code = err instanceof ConversionError ? err.code : 'unexpected'
         return { status: 'error' as const, code, message: (err as Error).message }
@@ -815,11 +827,12 @@ function registerIpc(settings: SettingsStore): void {
         target,
         pdf,
         slides,
+        documentTheme,
         renderedFormat,
         jobId,
         outDir: givenOutDir,
       }: { items: BatchItemPayload[]; target: TargetFormat; pdf?: unknown
-        slides?: unknown; renderedFormat?: unknown; jobId?: string; outDir?: string },
+        slides?: unknown; documentTheme?: unknown; renderedFormat?: unknown; jobId?: string; outDir?: string },
     ) => {
       // One copy of the settings for the whole batch, taken before the folder
       // is picked: every row runs with the settings the job started with.
@@ -847,7 +860,7 @@ function registerIpc(settings: SettingsStore): void {
             item.filename,
             item.source,
             target,
-            conversionOptions(snapshot, { pdf, slides, renderedFormat, ocr: item.ocr, ocrLanguage: item.ocrLanguage, read: item.read }),
+            conversionOptions(snapshot, { pdf, slides, documentTheme, renderedFormat, ocr: item.ocr, ocrLanguage: item.ocrLanguage, read: item.read }),
             { ...ctx, sourceDir: folderOf(item.handle) },
           ),
         )
@@ -868,11 +881,12 @@ function registerIpc(settings: SettingsStore): void {
         target,
         pdf,
         slides,
+        documentTheme,
         renderedFormat,
         headings,
         jobId,
       }: { items: BatchItemPayload[]; target: TargetFormat; pdf?: unknown
-        slides?: unknown; renderedFormat?: unknown; headings?: unknown; jobId?: string },
+        slides?: unknown; documentTheme?: unknown; renderedFormat?: unknown; headings?: unknown; jobId?: string },
     ) => {
       if (TABLE_TARGETS.includes(target)) {
         return {
@@ -912,7 +926,7 @@ function registerIpc(settings: SettingsStore): void {
             }),
           ),
           target,
-          conversionOptions(snapshot, { pdf, slides, renderedFormat }),
+          conversionOptions(snapshot, { pdf, slides, documentTheme, renderedFormat }),
           headings === true,
           ctx,
         )
@@ -925,7 +939,12 @@ function registerIpc(settings: SettingsStore): void {
         rememberSaveDir(filePath)
         await refuseOriginal(filePath)
         await writeFile(filePath, out.parts[0].bytes)
-        return { status: 'saved' as const, path: filePath, ...(notes.length ? { notes } : {}) }
+        return {
+          status: 'saved' as const,
+          path: filePath,
+          ...outputMeta(target, out.parts),
+          ...(notes.length ? { notes } : {}),
+        }
       } catch (err) {
         const code = err instanceof ConversionError ? err.code : 'unexpected'
         return { status: 'error' as const, code, message: (err as Error).message }

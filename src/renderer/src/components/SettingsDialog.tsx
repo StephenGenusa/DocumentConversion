@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Settings, SettingKey, SettingsSection, TargetFormat } from '../../../preload/types'
 import { settingOf } from '../../../core/settings'
+import { DOCUMENT_THEMES, DOCUMENT_THEME_LABELS, DOCUMENT_THEME_TARGETS, SLIDE_THEMES, SLIDE_THEME_LABELS } from '../../../core/themes'
 import { PDF_PAGE_SIZES } from '../../../core/pdf-options'
 import { zoomLevels } from './OutputPicker'
 import { OcrLanguagePicker, announcePacksChanged, megabytes, useOcrLanguages } from './OcrLanguagePicker'
@@ -105,6 +106,41 @@ export const PACKS_HELP =
 const percent = (z: number): string => `${Math.round(z * 100)}%`
 
 export const SETTINGS_PAGES: SettingsPage[] = [
+  {
+    id: 'appearance',
+    label: 'Appearance',
+    section: 'appearance',
+    settings: [
+      {
+        key: 'appearance.theme',
+        title: 'App theme',
+        kind: 'radio',
+        choices: () => [
+          { value: 'system', label: 'Match system' },
+          { value: 'light', label: 'Light' },
+          { value: 'dark', label: 'Dark' },
+        ],
+        help: 'Choose how Document Converter looks on your desktop. Match system follows your operating system appearance automatically.',
+        affects: 'the desktop window',
+      },
+      {
+        key: 'appearance.documentTheme',
+        title: 'Default document style',
+        kind: 'select',
+        choices: () => DOCUMENT_THEMES.map((t) => ({ value: t, label: DOCUMENT_THEME_LABELS[t] })),
+        help: 'Typography and visual styling for new document exports. You can still change it per conversion.',
+        affects: targetList(DOCUMENT_THEME_TARGETS),
+      },
+      {
+        key: 'appearance.slideTheme',
+        title: 'Default slide theme',
+        kind: 'select',
+        choices: () => SLIDE_THEMES.map((t) => ({ value: t, label: SLIDE_THEME_LABELS[t] })),
+        help: 'Color palette and typography for reveal.js slide decks. Dark themes automatically switch syntax highlighting to dark mode.',
+        affects: 'slides',
+      },
+    ],
+  },
   {
     id: 'pictures',
     label: 'Pictures',

@@ -27,6 +27,7 @@ describe('defaults', () => {
   it('are the owner decisions: Automatic pictures, Letter, SVG drawings, fetching on', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       version: 1,
+      appearance: { theme: 'system', documentTheme: 'clean', slideTheme: 'light' },
       pictures: { format: 'auto' },
       web: { fetchPictures: true, allowLocalNetwork: true },
       rendered: { format: 'svg' },
@@ -60,6 +61,7 @@ describe('parseSettings', () => {
   it('reads every field', () => {
     const raw = {
       version: 1,
+      appearance: { theme: 'dark', documentTheme: 'modern', slideTheme: 'slate' },
       pictures: { format: 'png' },
       web: { fetchPictures: false, allowLocalNetwork: false },
       rendered: { format: 'png' },
@@ -97,6 +99,7 @@ describe('parseSettings', () => {
   ])('a bad %s (%j) falls back alone and is reported', (key, bad) => {
     // Every other field set to a non-default value, to show they survive.
     const good = {
+      appearance: { theme: 'dark', documentTheme: 'modern', slideTheme: 'slate' },
       pictures: { format: 'png' },
       web: { fetchPictures: false, allowLocalNetwork: false },
       rendered: { format: 'png' },
@@ -334,6 +337,8 @@ describe('mergeSettings (settings + request)', () => {
 
   it('uses the settings for every control the request does not carry', () => {
     expect(mergeSettings(saved, {})).toEqual({
+      documentTheme: 'clean',
+      slideTheme: 'light',
       pictureFormat: 'png',
       fetchPictures: false,
       allowLocalNetwork: false,
@@ -411,6 +416,8 @@ describe('mergeSettings (settings + request)', () => {
 
   it('with the defaults and an empty request gives what conversions use today, but Automatic pictures', () => {
     expect(mergeSettings(defaults(), {})).toEqual({
+      documentTheme: 'clean',
+      slideTheme: 'light',
       pictureFormat: 'auto',
       fetchPictures: true,
       allowLocalNetwork: true,

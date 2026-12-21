@@ -90,6 +90,7 @@ export interface BatchRow {
   filename: string
   status: 'saved' | 'error' | 'canceled'
   path?: string
+  bytes?: number
   message?: string
   /** This input's notices (a diagram kept as source, web pictures not fetched…). Page-fit tips are for a single PDF and are left out. */
   notes?: string[]
@@ -156,15 +157,17 @@ export async function runBatch<T extends { filename?: string }>(
       // its output behind, and a converter that ignores the signal would.
       throwIfCanceled(ctx.signal)
       let first: string | undefined
+      let bytes = 0
       for (const part of out.parts) {
         const fname = uniqueName(baseName(input.filename) + part.suffix, EXTENSIONS[target], (n) =>
           existsSync(join(outDir, n)),
         )
         const path = join(outDir, fname)
         await writeFile(path, part.bytes)
+        bytes += part.bytes.length
         first ??= path
       }
-      rows.push({ filename: name, status: 'saved', path: first, ...(notes.length ? { notes } : {}) })
+      rows.push({ filename: name, status: 'saved', path: first, bytes, ...(notes.length ? { notes } : {}) })
     } catch (err) {
       if (ctx.signal?.aborted) rows.push({ filename: name, status: 'canceled' })
       else rows.push({ filename: name, status: 'error', message: (err as Error).message })

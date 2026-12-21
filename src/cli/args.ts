@@ -1,5 +1,6 @@
 import { SOURCE_FORMATS, TABLE_TARGETS, TARGET_FORMATS, type SourceFormat, type TargetFormat } from '../core/types'
 import { PDF_PAGE_SIZES } from '../core/pdf-options'
+import { DOCUMENT_THEMES, DOCUMENT_THEME_TARGETS, SLIDE_THEMES, type DocumentTheme, type SlideTheme } from '../core/themes'
 import { SVG_TARGETS, type PictureFormat } from '../core/rendered-blocks'
 import { PICTURE_TARGET_FORMATS } from '../core/pictures'
 import { NO_FETCH_SOURCES } from '../core/remote-images'
@@ -22,6 +23,10 @@ export interface CliRequest {
   sqliteViews?: boolean
   /** Where a new slide starts, for the revealjs target. */
   split?: 'auto' | 'hr' | 'h1' | 'h2'
+  /** Visual document theme preset for pdf, html, and epub. */
+  theme?: DocumentTheme
+  /** Visual slide deck theme for revealjs. */
+  slideTheme?: SlideTheme
   /** Diagrams as SVG or PNG, for the outputs that take SVG (spec B4). */
   diagrams?: 'svg' | 'png'
   /** The pdf or docx page's orientation; Automatic when not given. `--landscape` is `landscape`. */
@@ -60,6 +65,8 @@ export const USAGE = `usage: docconv convert <inputs...> --to <txt|md|docx|pdf|h
   [--merge]             combine all inputs into one document (--out is the output file)
   [--no-headings]       merge without per-source headings
   [--split <auto|hr|h1|h2>]  where a new slide starts (revealjs target)
+  [--theme <clean|editorial|technical|modern|compact>]  document style (pdf, html, epub)
+  [--slide-theme <light|slate|midnight|paper>]  slide deck theme (revealjs target)
   [--diagrams <svg|png>]  diagrams sharp (svg, default) or as images (png): pdf, html, revealjs, epub, azw4
   [--table N]           csv/json target: extract only table N
   [--scale X]           pdf zoom factor 0.1-2.0 (default 0.9)
@@ -141,6 +148,8 @@ export const FLAG_SCOPES: FlagScope[] = [
   // The opposite of the legacy --header-footer, and new, so strict.
   { flag: '--no-header-footer', targets: ['pdf'], strict: true },
   { flag: '--ocr-lang', inputs: ['image', 'pdf'], strict: true },
+  { flag: '--theme', targets: DOCUMENT_THEME_TARGETS, strict: true },
+  { flag: '--slide-theme', targets: ['revealjs'], strict: true },
 ]
 
 /** The usage message for the first strict flag that cannot apply, or null. */
@@ -239,6 +248,20 @@ export function parseArgs(argv: string[]): ParseResult {
         const match = rules.find((r) => r === v.toLowerCase())
         if (!match) return usage(`--split must be one of ${rules.join(', ')} (got ${v})`)
         req.split = match
+        break
+      }
+      case '--theme': {
+        const v = takeValue(arg, i++)
+        const match = v ? DOCUMENT_THEMES.find((t) => t === v.toLowerCase()) : undefined
+        if (!match) return usage(`--theme must be one of ${DOCUMENT_THEMES.join(', ')}${v ? ` (got ${v})` : ''}`)
+        req.theme = match
+        break
+      }
+      case '--slide-theme': {
+        const v = takeValue(arg, i++)
+        const match = v ? SLIDE_THEMES.find((t) => t === v.toLowerCase()) : undefined
+        if (!match) return usage(`--slide-theme must be one of ${SLIDE_THEMES.join(', ')}${v ? ` (got ${v})` : ''}`)
+        req.slideTheme = match
         break
       }
       case '--orientation': {

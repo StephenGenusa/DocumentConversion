@@ -28,18 +28,36 @@ export interface AboutInputs {
   chromiumHtml: string | null
 }
 
+const BRAND_SVG = `<svg width="48" height="48" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+<defs><linearGradient id="g" x1="2" y1="2" x2="30" y2="30" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#4338ca"/></linearGradient></defs>
+<rect width="32" height="32" rx="8" fill="url(#g)"/>
+<path d="M8.5 6.5h9.5l4.5 4.5v14.5a1.5 1.5 0 0 1-1.5 1.5H8.5A1.5 1.5 0 0 1 7 25.5V8A1.5 1.5 0 0 1 8.5 6.5Z" fill="#fff" fill-opacity=".96"/>
+<path d="M18 6.5V11h4.5" fill="#c7d2fe"/>
+<path d="M10.5 13.5h7M10.5 17h5.5M10.5 20.5h4" stroke="#a5b4fc" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="22.5" cy="22.5" r="7" fill="#3730a3"/>
+<path d="M19.3 21.3a3.6 3.6 0 0 1 5.9-1.1M25.7 23.7a3.6 3.6 0 0 1-5.9 1.1" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M24.2 18.6l1.3 1.7-2.1.3M20.8 26.4l-1.3-1.7 2.1-.3" fill="#fff"/>
+</svg>`
+
 const STYLE = `
-:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #5f6368; --rule: #d9d9de; --bg: #ffffff; --code: #f5f5f7; }
-@media (prefers-color-scheme: dark) { :root { --fg: #e8e8ed; --muted: #a1a1aa; --rule: #3a3a40; --bg: #1c1c1f; --code: #26262a; } }
-body { font: 14px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--fg); background: var(--bg); margin: 0 auto; max-width: 820px; padding: 24px 28px 48px; }
-h1 { font-size: 22px; margin: 0 0 4px; }
-h2 { font-size: 17px; margin: 32px 0 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+:root { color-scheme: light dark; --fg: #18181b; --muted: #52525b; --rule: #e4e4e7; --bg: #f8f9fb; --surface: #ffffff; --code: #f4f5f8; --accent: #4f46e5; --accent-soft: #eef2ff; --accent-text: #3730a3; --accent-border: #c7d2fe; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f1f3f9; --muted: #a1a1aa; --rule: #2a2e39; --bg: #111216; --surface: #181a20; --code: #21242d; --accent: #818cf8; --accent-soft: rgba(99,102,241,0.16); --accent-text: #c7d2fe; --accent-border: rgba(129,140,248,0.45); } }
+body { font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--fg); background: var(--bg); margin: 0 auto; max-width: 820px; padding: 24px 28px 48px; }
+.hero { display: flex; align-items: center; gap: 16px; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 20px; margin-bottom: 18px; }
+.hero svg { flex: none; }
+.hero__title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+h1 { font-size: 21px; margin: 0; letter-spacing: -0.02em; }
+.pill { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent-border); }
+.hero p { margin: 4px 0 0; }
+h2 { font-size: 17px; margin: 28px 0 8px; padding-top: 14px; border-top: 1px solid var(--rule); }
 .muted { color: var(--muted); }
-nav ul { padding-left: 20px; }
-pre { white-space: pre-wrap; word-wrap: break-word; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--code); padding: 10px 12px; border-radius: 6px; }
-details { border-bottom: 1px solid var(--rule); padding: 6px 0; }
-summary { cursor: pointer; }
-summary .license { color: var(--muted); }
+nav ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0 0 8px; }
+nav a { display: inline-block; padding: 4px 11px; border-radius: 999px; background: var(--surface); border: 1px solid var(--rule); color: var(--accent); text-decoration: none; font-size: 13px; font-weight: 500; }
+nav a:hover { background: var(--accent-soft); border-color: var(--accent-border); }
+pre { white-space: pre-wrap; word-wrap: break-word; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--code); border: 1px solid var(--rule); padding: 10px 12px; border-radius: 8px; }
+details { border-bottom: 1px solid var(--rule); padding: 7px 0; }
+summary { cursor: pointer; font-weight: 500; }
+summary .license { color: var(--muted); font-weight: 400; margin-left: 6px; }
 details.chromium .product { margin: 10px 0; }
 details.chromium .title { font-weight: 600; }
 details.chromium .homepage { margin-left: 8px; }
@@ -74,8 +92,14 @@ export function buildAboutHtml(a: AboutInputs): string {
   const title = `About ${a.name} ${a.version}`
   const parts: string[] = []
   parts.push(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head><body>`)
-  parts.push(`<h1 id="top">${escapeHtml(a.name)} ${escapeHtml(a.version)}</h1>`)
-  parts.push('<p class="muted">Converts documents on your own computer. Your documents are never uploaded.</p>')
+  parts.push(
+    `<header class="hero" id="top">${BRAND_SVG}<div>` +
+      `<div class="hero__title"><h1>${escapeHtml(a.name)}</h1>` +
+      `<span class="pill">v${escapeHtml(a.version)}</span>` +
+      `<span class="pill">100% Local · Offline</span></div>` +
+      '<p class="muted">Converts documents on your own computer. Your documents are never uploaded.</p>' +
+      '</div></header>',
+  )
   parts.push(
     '<nav><ul>' +
       '<li><a href="#app">License</a></li>' +

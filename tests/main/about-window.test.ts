@@ -51,6 +51,14 @@ describe('About page', () => {
     expect(body).not.toMatch(/<script|<link|onclick/i)
   })
 
+  it('includes the branded inline SVG emblem and version/offline badges without scripts or network', () => {
+    const html = buildAboutHtml(base)
+    expect(html).toContain('<svg')
+    expect(html).toContain('v1.3.0')
+    expect(html).toContain('100% Local')
+    expect(html).not.toMatch(/<script/i)
+  })
+
   it('says so when a file is missing instead of failing', () => {
     const html = buildAboutHtml({ ...base, appLicense: null, components: [], electronLicense: null, chromiumHtml: null })
     expect(html).toContain('were not generated for this build')

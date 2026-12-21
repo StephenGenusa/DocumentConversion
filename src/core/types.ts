@@ -1,4 +1,5 @@
 import type { HubFeatures, PictureFormat, RenderFormat } from './rendered-blocks'
+import type { DocumentTheme, SlideTheme } from './themes'
 
 /** Formats the app can write. csv/json/xlsx are table extraction, not documents. */
 export type TargetFormat =
@@ -305,6 +306,8 @@ export interface SlideOptions {
    * (`<hr>`) if the document has one, and falls back to `h1` if it does not.
    */
   splitOn?: 'auto' | 'hr' | 'h1' | 'h2'
+  /** Visual slide deck theme. */
+  theme?: SlideTheme
 }
 
 export interface ConvertOptions {
@@ -338,6 +341,8 @@ export interface ConvertOptions {
    * code plain, with no highlight.js spans and no token colors.
    */
   codeColor?: boolean
+  /** Visual document theme preset for PDF, HTML, and EPUB outputs. */
+  documentTheme?: DocumentTheme
   /** Settings → Web, copied into the read context (ReadContext.web). */
   web?: WebPolicy
 }

@@ -41,10 +41,18 @@ describe('output controls', () => {
     for (const t of TARGET_FORMATS) expect(showsOutput('slideSplit', t, [doc]), t).toBe(t === 'revealjs')
   })
 
+  it('shows documentTheme for pdf, html, and epub only', () => {
+    for (const t of TARGET_FORMATS) {
+      expect(showsOutput('documentTheme', t, [doc]), t).toBe(t === 'pdf' || t === 'html' || t === 'epub')
+    }
+  })
+
   it('applies only the options that are shown', () => {
-    const values = { pdf: { scale: 1.2 }, slides: { splitOn: 'h2' as const } }
-    expect(appliedOptions('pdf', [doc], values)).toEqual({ pdf: { scale: 1.2 } })
-    expect(appliedOptions('revealjs', [doc], values)).toEqual({ slides: { splitOn: 'h2' } })
+    const values = { pdf: { scale: 1.2 }, slides: { splitOn: 'h2' as const, theme: 'slate' as const }, documentTheme: 'modern' as const }
+    expect(appliedOptions('pdf', [doc], values)).toEqual({ pdf: { scale: 1.2 }, documentTheme: 'modern' })
+    expect(appliedOptions('html', [doc], values)).toEqual({ documentTheme: 'modern' })
+    expect(appliedOptions('epub', [doc], values)).toEqual({ documentTheme: 'modern' })
+    expect(appliedOptions('revealjs', [doc], values)).toEqual({ slides: { splitOn: 'h2', theme: 'slate' } })
     expect(appliedOptions('docx', [doc], values)).toEqual({})
   })
 })
@@ -90,6 +98,7 @@ describe('the Diagrams choice (spec B4)', () => {
 describe('where the session starts (settings spec 6)', () => {
   it('every screen value that has a setting starts from it', () => {
     const saved = parseSettings({
+      appearance: { theme: 'dark', documentTheme: 'modern', slideTheme: 'slate' },
       rendered: { format: 'png' },
       pdf: { pageSize: 'A4', scale: 1.1, headerFooter: true },
       read: { transcriptTimestamps: false, sqliteViews: true },
@@ -97,6 +106,8 @@ describe('where the session starts (settings spec 6)', () => {
     }).settings
     expect(sessionStart(saved)).toEqual({
       pdf: { pageSize: 'A4', scale: 1.1, headerFooter: true },
+      documentTheme: 'modern',
+      slideTheme: 'slate',
       renderedFormat: 'png',
       ocrLanguage: 'deu',
       read: { transcriptTimestamps: false, sqliteViews: true },

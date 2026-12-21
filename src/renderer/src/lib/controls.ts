@@ -1,5 +1,6 @@
 import type { PdfPageSize, ReadOptions, SourceFormat, TargetFormat } from '../../../core/types'
 import type { Settings } from '../../../core/settings'
+import { DOCUMENT_THEME_TARGETS, type DocumentTheme, type SlideTheme } from '../../../core/themes'
 import { drawsSomething, SVG_TARGETS, type HubFeatures, type RenderFormat } from '../../../core/rendered-blocks'
 
 /**
@@ -32,7 +33,7 @@ export interface ControlInput {
   features?: HubFeatures
 }
 
-export type OutputControl = 'pdfOptions' | 'page' | 'slideSplit' | 'renderedFormat'
+export type OutputControl = 'pdfOptions' | 'page' | 'slideSplit' | 'documentTheme' | 'renderedFormat'
 export type InputControl = 'imageMode' | 'ocrLanguage' | 'jsonAs' | 'timestamps' | 'sqliteViews'
 
 const OUTPUT_RULES: Record<OutputControl, (target: TargetFormat, inputs: ControlInput[]) => boolean> = {
@@ -43,6 +44,7 @@ const OUTPUT_RULES: Record<OutputControl, (target: TargetFormat, inputs: Control
   // wordPages). Zoom and the header and footer are the PDF's alone.
   page: (target) => target === 'pdf' || target === 'docx',
   slideSplit: (target) => target === 'revealjs',
+  documentTheme: (target) => DOCUMENT_THEME_TARGETS.includes(target),
   // Diagrams and formulas: Sharp (SVG) / Image (PNG), spec B4. Word is always PNG.
   renderedFormat: (target, inputs) => SVG_TARGETS.has(target) && inputs.some((i) => drawsSomething(i.features)),
 }
@@ -50,6 +52,8 @@ const OUTPUT_RULES: Record<OutputControl, (target: TargetFormat, inputs: Control
 /** The screen's values that start from a setting (settings spec 6). Orientation and slide split have none: each starts at its automatic choice. */
 export interface SessionStart {
   pdf: { pageSize: PdfPageSize; scale: number; headerFooter: boolean }
+  documentTheme: DocumentTheme
+  slideTheme: SlideTheme
   renderedFormat: RenderFormat
   ocrLanguage: string
   read: { transcriptTimestamps: boolean; sqliteViews: boolean }
@@ -59,6 +63,8 @@ export interface SessionStart {
 export function sessionStart(settings: Readonly<Settings>): SessionStart {
   return {
     pdf: { pageSize: settings.pdf.pageSize, scale: settings.pdf.scale, headerFooter: settings.pdf.headerFooter },
+    documentTheme: settings.appearance.documentTheme,
+    slideTheme: settings.appearance.slideTheme,
     renderedFormat: settings.rendered.format,
     ocrLanguage: settings.ocr.language,
     read: { transcriptTimestamps: settings.read.transcriptTimestamps, sqliteViews: settings.read.sqliteViews },
@@ -96,8 +102,8 @@ export function showsInput(control: InputControl, input: ControlInput): boolean 
 export function appliedOptions<P extends { pageSize?: unknown; landscape?: unknown }, S>(
   target: TargetFormat,
   inputs: ControlInput[],
-  values: { pdf: P; slides: S; renderedFormat?: RenderFormat },
-): { pdf?: P | Partial<Pick<P, 'pageSize' | 'landscape'>>; slides?: S; renderedFormat?: RenderFormat } {
+  values: { pdf: P; slides: S; documentTheme?: DocumentTheme; renderedFormat?: RenderFormat },
+): { pdf?: P | Partial<Pick<P, 'pageSize' | 'landscape'>>; slides?: S; documentTheme?: DocumentTheme; renderedFormat?: RenderFormat } {
   // Word shows the page size and orientation alone, so only they are sent.
   const pageOnly = !showsOutput('pdfOptions', target, inputs) && showsOutput('page', target, inputs)
   const page: Partial<Pick<P, 'pageSize' | 'landscape'>> = {
@@ -108,6 +114,9 @@ export function appliedOptions<P extends { pageSize?: unknown; landscape?: unkno
     ...(showsOutput('pdfOptions', target, inputs) ? { pdf: values.pdf } : {}),
     ...(pageOnly && Object.keys(page).length > 0 ? { pdf: page } : {}),
     ...(showsOutput('slideSplit', target, inputs) ? { slides: values.slides } : {}),
+    ...(showsOutput('documentTheme', target, inputs) && values.documentTheme
+      ? { documentTheme: values.documentTheme }
+      : {}),
     ...(showsOutput('renderedFormat', target, inputs) && values.renderedFormat
       ? { renderedFormat: values.renderedFormat }
       : {}),

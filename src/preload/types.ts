@@ -1,7 +1,8 @@
 import type { Settings, SettingKey, SettingValue, SettingsSection } from '../core/settings'
 import type { SampleId } from '../core/samples'
+import type { AppTheme, DocumentTheme, SlideTheme } from '../core/themes'
 
-export type { Settings, SettingKey, SettingValue, SettingsSection }
+export type { Settings, SettingKey, SettingValue, SettingsSection, AppTheme, DocumentTheme, SlideTheme }
 
 /** What a settings change answers: the settings now in force, or why nothing changed. */
 export type SettingsResult = { ok: true; settings: Settings } | { ok: false; message: string }
@@ -12,6 +13,7 @@ export type RenderedFormat = 'svg' | 'png'
 /** How a document is cut into slides. `auto` uses <hr> if present, else h1. */
 export interface SlideOptions {
   splitOn?: 'auto' | 'hr' | 'h1' | 'h2'
+  theme?: SlideTheme
 }
 
 export type TargetFormat =
@@ -123,6 +125,12 @@ export type SaveResult =
       status: 'saved'
       path: string
       paths?: string[]
+      /** Total size written in bytes. */
+      bytes?: number
+      /** Page count when written as PDF or AZW4. */
+      pages?: number
+      /** Slide count when written as reveal.js slides. */
+      slides?: number
       /** Page-fit advice: shown as a "try Landscape" tip. */
       advice?: string
       /** Other notices, shown as they are (e.g. "Diagram 2 could not be drawn: …"). */
@@ -162,6 +170,7 @@ export interface BatchRow {
   filename: string
   status: 'saved' | 'error' | 'canceled'
   path?: string
+  bytes?: number
   message?: string
   /** This input's notices, shown on its row. */
   notes?: string[]
@@ -212,6 +221,7 @@ export interface Api {
     target: TargetFormat
     pdf?: PdfOptions
     slides?: SlideOptions
+    documentTheme?: DocumentTheme
     renderedFormat?: RenderedFormat
     ocr?: boolean
     jobId?: string
@@ -223,6 +233,7 @@ export interface Api {
     target: TargetFormat
     pdf?: PdfOptions
     slides?: SlideOptions
+    documentTheme?: DocumentTheme
     renderedFormat?: RenderedFormat
     jobId?: string
     outDir?: string
@@ -232,6 +243,7 @@ export interface Api {
     target: TargetFormat
     pdf?: PdfOptions
     slides?: SlideOptions
+    documentTheme?: DocumentTheme
     renderedFormat?: RenderedFormat
     headings?: boolean
     jobId?: string
@@ -287,6 +299,7 @@ export interface Api {
     target: TargetFormat
     pdf?: PdfOptions
     slides?: SlideOptions
+    documentTheme?: DocumentTheme
     renderedFormat?: RenderedFormat
     ocr?: boolean
     jobId?: string

@@ -32,7 +32,8 @@ describe('cliConvertOptions: built-in defaults (settings spec 5.7)', () => {
     expect(o.read).toEqual({ transcriptTimestamps: true, sqliteViews: false })
     expect(o.ocr).toBe(false)
     expect(o.ocrLanguage).toBe('eng')
-    expect(o.slides).toEqual({ splitOn: 'auto' })
+    expect(o.documentTheme).toBe('clean')
+    expect(o.slides).toEqual({ splitOn: 'auto', theme: 'light' })
   })
 
   it('take each flag', () => {
@@ -49,7 +50,7 @@ describe('cliConvertOptions: built-in defaults (settings spec 5.7)', () => {
     expect(o.pdf).toEqual({ pageSize: 'A4', scale: 1.5, headerFooter: true, landscape: true })
     expect(o.renderedFormat).toBe('png')
     expect(o.read).toEqual({ transcriptTimestamps: false, sqliteViews: true, jsonAs: 'text' })
-    expect(o.slides).toEqual({ splitOn: 'h2' })
+    expect(o.slides).toEqual({ splitOn: 'h2', theme: 'light' })
     // --orientation: auto, portrait or landscape (--landscape above is landscape).
     for (const [v, landscape] of [['auto', 'auto'], ['portrait', false], ['landscape', true]] as const) {
       expect(options(DEFAULT_SETTINGS, ['a.md', '--to', 'pdf', '--orientation', v]).options.pdf?.landscape, v).toBe(landscape)

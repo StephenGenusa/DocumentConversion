@@ -185,3 +185,176 @@ export function IconSearch(): React.JSX.Element {
     </svg>
   )
 }
+
+/** Brand emblem matching the application icon: document with crisp conversion arrows. */
+export function IconBrand({ size = 28 }: { size?: number }): React.JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden={true} focusable={false}>
+      <defs>
+        <linearGradient id="dc-brand-grad" x1="2" y1="2" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#6366f1" />
+          <stop offset="100%" stopColor="#4338ca" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="8" fill="url(#dc-brand-grad)" />
+      <path d="M8.5 6.5h9.5l4.5 4.5v14.5a1.5 1.5 0 0 1-1.5 1.5H8.5A1.5 1.5 0 0 1 7 25.5V8A1.5 1.5 0 0 1 8.5 6.5Z" fill="#fff" fillOpacity=".96" />
+      <path d="M18 6.5V11h4.5" fill="#c7d2fe" />
+      <path d="M10.5 13.5h7M10.5 17h5.5M10.5 20.5h4" stroke="#a5b4fc" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="22.5" cy="22.5" r="7" fill="#3730a3" />
+      <path d="M19.3 21.3a3.6 3.6 0 0 1 5.9-1.1M25.7 23.7a3.6 3.6 0 0 1-5.9 1.1" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M24.2 18.6l1.3 1.7-2.1.3M20.8 26.4l-1.3-1.7 2.1-.3" fill="#fff" />
+    </svg>
+  )
+}
+
+/** Hero graphic for the DropZone: layered document cards with directional transform badge. */
+export function IconDropHero(): React.JSX.Element {
+  return (
+    <svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden={true} focusable={false}>
+      <rect x="8" y="10" width="26" height="34" rx="5" fill="var(--accent-soft, #eef2ff)" stroke="var(--accent-border, #c7d2fe)" strokeWidth="1.5" />
+      <rect x="15" y="6" width="28" height="36" rx="5" fill="var(--surface, #fff)" stroke="var(--accent, #6366f1)" strokeWidth="1.6" />
+      <path d="M34 6v8h9" stroke="var(--accent, #6366f1)" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M21 19h14M21 24.5h14M21 30h9" stroke="var(--accent-border, #a5b4fc)" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="40" cy="40" r="10" fill="var(--accent, #6366f1)" />
+      <path d="M36 40h8M41 36.5 44.5 40 41 43.5" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function IconFolderOpen(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h3.2l1.4 1.5h4.4A1.5 1.5 0 0 1 14 7v5.5A1.5 1.5 0 0 1 12.5 14h-9A1.5 1.5 0 0 1 2 12.5v-7Z" />
+    </svg>
+  )
+}
+
+export function IconClipboard(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <rect x="5.2" y="2" width="5.6" height="2.6" rx="0.8" />
+      <path d="M5.2 3.4H3.8A1.3 1.3 0 0 0 2.5 4.7v8.5a1.3 1.3 0 0 0 1.3 1.3h8.4a1.3 1.3 0 0 0 1.3-1.3V4.7a1.3 1.3 0 0 0-1.3-1.3h-1.4" />
+    </svg>
+  )
+}
+
+export function IconGlobe(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <circle cx="8" cy="8" r="5.75" />
+      <ellipse cx="8" cy="8" rx="2.7" ry="5.75" />
+      <path d="M2.5 8h11" />
+    </svg>
+  )
+}
+
+export function IconSun(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <circle cx="8" cy="8" r="2.8" />
+      <path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1" />
+    </svg>
+  )
+}
+
+export function IconMoon(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <path d="M13.2 9.6A5.4 5.4 0 0 1 6.4 2.8a5.5 5.5 0 1 0 6.8 6.8Z" />
+    </svg>
+  )
+}
+
+export function IconSystem(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <rect x="2" y="2.5" width="12" height="8.5" rx="1.4" />
+      <path d="M5.5 13.5h5M8 11v2.5" />
+    </svg>
+  )
+}
+
+export function IconCheckCircle(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <circle cx="8" cy="8" r="6" />
+      <path d="m5.4 8.2 1.8 1.8 3.6-3.8" />
+    </svg>
+  )
+}
+
+export function IconAlertTriangle(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <path d="M8 2.4 14 13H2L8 2.4Z" />
+      <path d="M8 6.3v3.1" />
+      <circle cx="8" cy="11.2" r="0.6" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+export function IconStopCircle(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <circle cx="8" cy="8" r="6" />
+      <rect x="5.8" y="5.8" width="4.4" height="4.4" rx="0.6" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+export function IconLightbulb(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <path d="M5.5 11.2h5M6.2 13.5h3.6M8 2a4 4 0 0 0-2.5 7.1c.4.4.7 1 .7 1.6v.5h3.6v-.5c0-.6.3-1.2.7-1.6A4 4 0 0 0 8 2Z" />
+    </svg>
+  )
+}
+
+export function IconFileText(): React.JSX.Element {
+  return (
+    <svg {...svg} width={14} height={14}>
+      <path d="M3.5 2h5.8L12.5 5.2V13a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z" />
+      <path d="M9 2v3.5h3.5M5.2 8.5h5.6M5.2 11h3.8" />
+    </svg>
+  )
+}
+
+export function IconBook(): React.JSX.Element {
+  return (
+    <svg {...svg} width={14} height={14}>
+      <path d="M3 3.2A1.5 1.5 0 0 1 4.5 2H13v11.5H4.5A1.5 1.5 0 0 0 3 14.5V3.2Z" />
+      <path d="M3 12.2A1.5 1.5 0 0 1 4.5 11H13" />
+    </svg>
+  )
+}
+
+export function IconPresentation(): React.JSX.Element {
+  return (
+    <svg {...svg} width={14} height={14}>
+      <rect x="2" y="2.5" width="12" height="8" rx="1.2" />
+      <path d="M8 10.5v3M5 13.5h6" />
+    </svg>
+  )
+}
+
+export function IconGrid(): React.JSX.Element {
+  return (
+    <svg {...svg} width={14} height={14}>
+      <rect x="2" y="2.5" width="12" height="11" rx="1.2" />
+      <path d="M2 6.2h12M2 9.8h12M6.5 2.5v11" />
+    </svg>
+  )
+}
+
+export function IconGrip(): React.JSX.Element {
+  return (
+    <svg {...svg} width={14} height={14}>
+      <circle cx="5.5" cy="4" r="1" fill="currentColor" stroke="none" />
+      <circle cx="10.5" cy="4" r="1" fill="currentColor" stroke="none" />
+      <circle cx="5.5" cy="8" r="1" fill="currentColor" stroke="none" />
+      <circle cx="10.5" cy="8" r="1" fill="currentColor" stroke="none" />
+      <circle cx="5.5" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="10.5" cy="12" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}

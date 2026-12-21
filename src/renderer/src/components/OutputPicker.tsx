@@ -1,7 +1,17 @@
-import type { PdfOptions, PdfPageSize, RenderedFormat, SlideOptions, TargetFormat } from '../../../preload/types'
+import type {
+  DocumentTheme,
+  PdfOptions,
+  PdfPageSize,
+  RenderedFormat,
+  SlideOptions,
+  SlideTheme,
+  TargetFormat,
+} from '../../../preload/types'
 import { showsOutput, type ControlInput } from '../lib/controls'
 import { isClipboardTarget } from '../../../core/target-validity'
 import { DEFAULT_PDF_SCALE } from '../../../core/pdf-options'
+import { DOCUMENT_THEMES, DOCUMENT_THEME_LABELS, SLIDE_THEMES, SLIDE_THEME_LABELS } from '../../../core/themes'
+import { IconBook, IconFileText, IconGrid, IconPresentation } from './editor-icons'
 
 export type { TargetFormat }
 
@@ -19,20 +29,19 @@ const LABELS: Record<TargetFormat, string> = {
   json: 'JSON (tables)',
   xlsx: 'Excel (tables)',
 }
-const FORMATS: TargetFormat[] = [
-  'txt',
-  'md',
-  'docx',
-  'pdf',
-  'html',
-  'epub',
-  'revealjs',
-  'azw3',
-  'azw4',
-  'csv',
-  'json',
-  'xlsx',
+
+const FORMAT_GROUPS: ReadonlyArray<{ label: string; formats: readonly TargetFormat[] }> = [
+  { label: 'Documents', formats: ['pdf', 'docx', 'md', 'html', 'txt'] },
+  { label: 'Books & slides', formats: ['epub', 'revealjs', 'azw3', 'azw4'] },
+  { label: 'Tables', formats: ['csv', 'json', 'xlsx'] },
 ]
+
+function FormatIcon({ format }: { format: TargetFormat }): React.JSX.Element {
+  if (format === 'revealjs') return <IconPresentation />
+  if (format === 'epub' || format === 'azw3' || format === 'azw4') return <IconBook />
+  if (format === 'csv' || format === 'json' || format === 'xlsx') return <IconGrid />
+  return <IconFileText />
+}
 
 export const ZOOM_LEVELS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2]
 
@@ -52,6 +61,8 @@ export function OutputPicker({
   onPdfOptionsChange,
   slideOptions,
   onSlideOptionsChange,
+  documentTheme = 'clean',
+  onDocumentThemeChange,
   renderedFormat = 'svg',
   onRenderedFormatChange,
   allowed,
@@ -68,6 +79,9 @@ export function OutputPicker({
   onPdfOptionsChange: (o: PdfOptions) => void
   slideOptions: SlideOptions
   onSlideOptionsChange: (o: SlideOptions) => void
+  /** Curated visual style for PDF, HTML, and EPUB outputs. */
+  documentTheme?: DocumentTheme
+  onDocumentThemeChange?: (t: DocumentTheme) => void
   /** Diagrams as SVG or PNG (spec B4), for the session. */
   renderedFormat?: RenderedFormat
   onRenderedFormatChange?: (f: RenderedFormat) => void
@@ -114,6 +128,24 @@ export function OutputPicker({
       </label>
     </>
   )
+  const docStyleSelect =
+    showsOutput('documentTheme', target, inputs) && onDocumentThemeChange ? (
+      <label>
+        Style
+        <select
+          aria-label="Document style"
+          value={documentTheme}
+          onChange={(e) => onDocumentThemeChange(e.target.value as DocumentTheme)}
+        >
+          {DOCUMENT_THEMES.map((t) => (
+            <option key={t} value={t}>
+              {DOCUMENT_THEME_LABELS[t]}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : null
+
   return (
     <div className="card">
       <span className="card__label">Convert to</span>
@@ -122,28 +154,50 @@ export function OutputPicker({
         every chip announces identically and there is no way to hear which
         output format is currently selected.
       */}
-      <div className="chips">
-        {FORMATS.map((f) => (
-          <button
-            key={f}
-            className={`chip${target === f ? ' chip--active' : ''}`}
-            aria-pressed={target === f}
-            onClick={() => onTargetChange(f)}
-            disabled={!isAllowed(f)}
-            title={!isAllowed(f) ? `Not valid for ${restrictionLabel ?? 'this input'}` : undefined}
-          >
-            {LABELS[f]}
-          </button>
+      <div className="chip-groups">
+        {FORMAT_GROUPS.map((group) => (
+          <div key={group.label} className="chip-group">
+            <span className="chip-group__label">{group.label}</span>
+            <div className="chips">
+              {group.formats.map((f) => (
+                <button
+                  key={f}
+                  className={`chip${target === f ? ' chip--active' : ''}`}
+                  aria-pressed={target === f}
+                  onClick={() => onTargetChange(f)}
+                  disabled={!isAllowed(f)}
+                  title={!isAllowed(f) ? `Not valid for ${restrictionLabel ?? 'this input'}` : undefined}
+                >
+                  <FormatIcon format={f} />
+                  <span>{LABELS[f]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
       </div>
       {showsOutput('slideSplit', target, inputs) && (
         <div className="pdf-options">
           <label>
+            Theme
+            <select
+              aria-label="Slide theme"
+              value={slideOptions.theme ?? 'light'}
+              onChange={(e) => onSlideOptionsChange({ ...slideOptions, theme: e.target.value as SlideTheme })}
+            >
+              {SLIDE_THEMES.map((t) => (
+                <option key={t} value={t}>
+                  {SLIDE_THEME_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             New slide at
             <select
               value={slideOptions.splitOn ?? 'auto'}
               onChange={(e) =>
-                onSlideOptionsChange({ splitOn: e.target.value as SlideOptions['splitOn'] })
+                onSlideOptionsChange({ ...slideOptions, splitOn: e.target.value as SlideOptions['splitOn'] })
               }
             >
               <option value="auto">Automatic</option>
@@ -162,6 +216,7 @@ export function OutputPicker({
       )}
       {showsOutput('pdfOptions', target, inputs) && (
         <div className="pdf-options">
+          {docStyleSelect}
           <label>
             Zoom
             <select
@@ -187,6 +242,7 @@ export function OutputPicker({
           </label>
         </div>
       )}
+      {!showsOutput('pdfOptions', target, inputs) && docStyleSelect && <div className="pdf-options">{docStyleSelect}</div>}
       {showsOutput('renderedFormat', target, inputs) && onRenderedFormatChange && (
         <div className="pdf-options">
           <label>

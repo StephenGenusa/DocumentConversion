@@ -26,7 +26,8 @@ export function conversionOptions(settings: Readonly<Settings>, request: unknown
   const merged = mergeSettings(settings, req)
   return {
     pdf: merged.pdf,
-    slides: normalizeSlideOptions(req.slides),
+    slides: normalizeSlideOptions(req.slides, merged.slideTheme),
+    documentTheme: merged.documentTheme,
     renderedFormat: merged.renderedFormat,
     pictureFormat: merged.pictureFormat,
     ocr: req.ocr === true,

@@ -95,15 +95,15 @@ const button = (text: string): HTMLButtonElement =>
   [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!
 
 describe('the Settings dialog', () => {
-  it('is a labeled modal dialog with the seven sections as tabs', async () => {
+  it('is a labeled modal dialog with the eight sections as tabs', async () => {
     await mount()
     expect(dialog().open).toBe(true)
     const title = document.getElementById(dialog().getAttribute('aria-labelledby')!)
     expect(title?.textContent).toBe('Settings')
-    expect(tabs().map((t) => t.textContent)).toEqual(['Pictures', 'Web', 'Formulas & diagrams', 'Code', 'Pages', 'Reading', 'OCR'])
+    expect(tabs().map((t) => t.textContent)).toEqual(['Appearance', 'Pictures', 'Web', 'Formulas & diagrams', 'Code', 'Pages', 'Reading', 'OCR'])
     expect(host.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Settings sections')
     // One tab stop: the selected tab; the panel is labeled by it.
-    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1])
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1])
     expect(panel().getAttribute('aria-labelledby')).toBe(tabs()[0].id)
     expect(tabs()[0].getAttribute('aria-controls')).toBe(panel().id)
     expect(document.activeElement).toBe(tabs()[0])
@@ -112,18 +112,18 @@ describe('the Settings dialog', () => {
   it('moves between sections with the arrow keys, Home and End', async () => {
     await mount()
     key(tabs()[0], 'ArrowDown')
-    expect(tab('Web').getAttribute('aria-selected')).toBe('true')
-    expect(document.activeElement).toBe(tab('Web'))
-    key(tab('Web'), 'ArrowUp')
+    expect(tab('Pictures').getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(tab('Pictures'))
     key(tab('Pictures'), 'ArrowUp')
+    key(tab('Appearance'), 'ArrowUp')
     expect(document.activeElement).toBe(tab('OCR'))
     key(tab('OCR'), 'Home')
-    expect(document.activeElement).toBe(tab('Pictures'))
-    key(tab('Pictures'), 'End')
+    expect(document.activeElement).toBe(tab('Appearance'))
+    key(tab('Appearance'), 'End')
     expect(tab('OCR').getAttribute('aria-selected')).toBe('true')
     // Left and right too: on a narrow window the list is a row of tabs.
     key(tab('OCR'), 'ArrowRight')
-    expect(document.activeElement).toBe(tab('Pictures'))
+    expect(document.activeElement).toBe(tab('Appearance'))
   })
 
   it('shows every setting with its help and an Affects line, linked as its description', async () => {
@@ -146,6 +146,7 @@ describe('the Settings dialog', () => {
 
   it('says what stays PNG or SVG whatever the picture format, and that email never loads web pictures', async () => {
     await mount()
+    act(() => tab('Pictures').click())
     expect(panel().textContent).toMatch(/see-through parts always stay PNG/)
     expect(panel().textContent).toMatch(/Automatic keeps PNG for screenshots, line art, diagrams and scans/)
     expect(panel().textContent).toMatch(/Drawings \(EMF, WMF, SVG\) stay sharp: SVG where the output allows it, otherwise PNG/)
@@ -155,6 +156,7 @@ describe('the Settings dialog', () => {
 
   it('saves each change at once and says so', async () => {
     await mount()
+    act(() => tab('Pictures').click())
     const auto = labeled('Automatic (recommended)') as HTMLInputElement
     expect(auto.checked).toBe(true)
     const choices = [...panel().querySelectorAll('input[name]')].filter((i) => (i as HTMLInputElement).type === 'radio')
@@ -199,6 +201,7 @@ describe('the Settings dialog', () => {
 
   it('follows a change made elsewhere', async () => {
     await mount()
+    act(() => tab('Pictures').click())
     act(() => changed!({ ...saved, pictures: { format: 'png' } }))
     expect((labeled('PNG') as HTMLInputElement).checked).toBe(true)
   })
@@ -206,6 +209,7 @@ describe('the Settings dialog', () => {
   it('resets the section on screen, and everything only after a confirm', async () => {
     saved = { ...saved, pictures: { format: 'png' }, code: { color: false } }
     await mount()
+    act(() => tab('Pictures').click())
     act(() => button('Reset this section').click())
     await flush()
     expect(api.resetSettings).toHaveBeenLastCalledWith('pictures')

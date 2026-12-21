@@ -1,8 +1,9 @@
-import { useEffect, type MutableRefObject } from 'react'
+import { useEffect, useState, type MutableRefObject } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { EDITOR_EXTENSIONS } from '../lib/editor-extensions'
 import { clearlyMarkdown, shouldUseHtmlFlavor } from '../../../core/paste-flavors'
 import { focusAtStart } from '../lib/block-views'
+import { computeDocStats, formatDocStats } from '../lib/doc-stats'
 import { EditorToolbar } from './EditorToolbar'
 import type { LiveEdit } from '../lib/items'
 
@@ -33,21 +34,13 @@ export function ClipboardPane({
   liveRef: MutableRefObject<(() => LiveEdit) | null>
   onReset: () => void
 }): React.JSX.Element {
-  // Focus the document as soon as the pane opens. Without this the caret stays
-  // on the page, where Ctrl+A selects the whole app — the header and buttons
-  // along with the content — and Ctrl+X is a silent no-op, because a page
-  // selection is not editable and Chromium writes nothing to the clipboard. So
-  // "select all, cut, paste into Word" quietly pasted whatever was on the
-  // clipboard beforehand.
-  // A diagram or formula at the very start is selected, not opened for editing.
+  const [stats, setStats] = useState(() => computeDocStats(html))
+
   const editor = useEditor({
     extensions: EDITOR_EXTENSIONS,
     content: html,
     autofocus: false,
     editorProps: {
-      // Markdown pasted into the open pane arrives formatted, as it does on the
-      // start screen, read by the reader the conversion uses. Into a code block
-      // it stays text. pasteHTML comes back here with no clipboard and passes.
       handlePaste: (view, event) => {
         const plain = event.clipboardData?.getData('text/plain') ?? ''
         const rich = event.clipboardData?.getData('text/html') ?? ''
@@ -64,7 +57,13 @@ export function ClipboardPane({
       },
     },
     onCreate: ({ editor: e }) => {
-      if (!e.isDestroyed) focusAtStart(e)
+      if (!e.isDestroyed) {
+        focusAtStart(e)
+        setStats(computeDocStats(e.getHTML()))
+      }
+    },
+    onUpdate: ({ editor: e }) => {
+      if (!e.isDestroyed) setStats(computeDocStats(e.getHTML()))
     },
   })
 
@@ -74,6 +73,8 @@ export function ClipboardPane({
       liveRef.current = null
     }
   }, [editor, html, itemId, liveRef])
+
+  const statItems = formatDocStats(stats)
 
   return (
     <div className="card clip-pane">
@@ -86,6 +87,13 @@ export function ClipboardPane({
       </div>
       <EditorToolbar editor={editor} sourceFormat={sourceFormat} />
       <EditorContent editor={editor} className="clip-pane__editor" />
+      <div className="clip-pane__status" aria-label="Document summary">
+        {statItems.map((item, idx) => (
+          <span key={item} className={idx >= 2 ? 'clip-pane__status-pill' : undefined}>
+            {idx === 1 ? `· ${item}` : item}
+          </span>
+        ))}
+      </div>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Intake } from '../lib/intake-types'
 import { SAMPLES } from '../../../core/samples'
 import { inputFormatHint } from '../../../core/input-formats'
+import { IconClipboard, IconDropHero, IconFolderOpen, IconGlobe } from './editor-icons'
 
 export type { LoadedPayload } from '../lib/intake'
 
@@ -43,18 +44,12 @@ export function DropZone({
       role="group"
       aria-label="Drop files or text here, or press Ctrl+V to paste from the clipboard"
     >
-      <div className="dropzone__icon" aria-hidden="true">📄</div>
-      <p className="dropzone__title">Drop files or text here</p>
-      {/* Built from the detector's own extension table: see src/core/input-formats.ts. */}
-      <p className="dropzone__hint">{inputFormatHint()}</p>
-      <p className="dropzone__hint">
-        Ctrl+V pastes with formatting · paste a URL to fetch the page · scanned PDFs and images use offline OCR
-      </p>
-      <p className="dropzone__hint">
-        Converts to PDF, Word, Markdown, HTML, text, EPUB, Kindle and reveal.js slides — or pulls tables out to CSV, JSON and Excel.
-      </p>
-      <p className="dropzone__hint">
-        Add several files to convert as a batch or merge them into one · edit anything before you convert it
+      <div className="dropzone__icon" aria-hidden="true">
+        <IconDropHero />
+      </div>
+      <p className="dropzone__title">Drop files, text, or a web link here</p>
+      <p className="dropzone__subtitle">
+        Press <kbd>Ctrl+V</kbd> to paste formatted text · batch or merge multiple files · edit anything before saving
       </p>
       {notice && (
         <p className="dropzone__notice" role="alert">
@@ -62,13 +57,20 @@ export function DropZone({
         </p>
       )}
       <div className="dropzone__actions">
-        <button className="btn btn--primary" onClick={() => void intake.openDialog()} disabled={busy}>
+        <button className="btn btn--primary btn--with-icon" onClick={() => void intake.openDialog()} disabled={busy}>
+          <IconFolderOpen />
           Open files…
         </button>
-        <button className="btn" onClick={() => void intake.pasteFromClipboard()} disabled={busy}>
+        <button className="btn btn--with-icon" onClick={() => void intake.pasteFromClipboard()} disabled={busy}>
+          <IconClipboard />
           Paste from clipboard
         </button>
-        <button className="btn" onClick={() => setUrlField(urlField === null ? '' : null)} disabled={busy}>
+        <button
+          className="btn btn--with-icon"
+          onClick={() => setUrlField(urlField === null ? '' : null)}
+          disabled={busy}
+        >
+          <IconGlobe />
           From URL…
         </button>
       </div>
@@ -92,12 +94,20 @@ export function DropZone({
           </button>
         </form>
       )}
+      <details className="dropzone__formats">
+        <summary>31 input formats · 12 outputs · offline OCR, diagrams &amp; math</summary>
+        {/* Built from the detector's own extension table: see src/core/input-formats.ts. */}
+        <p className="dropzone__hint">{inputFormatHint()}</p>
+        <p className="dropzone__hint">
+          Converts to PDF, Word, Markdown, HTML, plain text, EPUB, Kindle and reveal.js slides — or extracts tables to CSV, JSON and Excel.
+        </p>
+      </details>
       {/*
         The menu bar is hidden until Alt on Windows and Linux, so the About and
         Sample Documents items of Help and File → Settings would go unfound
         without a way in from here.
       */}
-      <p className="dropzone__about">
+      <div className="dropzone__about">
         {onOpenSettings && (
           <>
             <button type="button" className="link-button" onClick={onOpenSettings}>
@@ -111,7 +121,7 @@ export function DropZone({
         <button type="button" className="link-button" onClick={() => void window.api.openAbout()}>
           About and licenses
         </button>
-      </p>
+      </div>
     </div>
   )
 }

@@ -3,6 +3,7 @@
 Release notes for Document Converter, newest first. See the
 [README](README.md) for what the app does and how to use it.
 
+- [1.6.0](#whats-new-in-160)
 - [1.5.8](#whats-new-in-158)
 - [1.5.7](#whats-new-in-157)
 - [1.5.6](#whats-new-in-156)
@@ -16,6 +17,42 @@ Release notes for Document Converter, newest first. See the
 - [1.3](#whats-new-in-13)
 - [1.2](#whats-new-in-12)
 - [1.1](#whats-new-in-11)
+
+## What's new in 1.6.0
+
+- **Dark mode and refreshed visual design.** The desktop window now supports
+  **Match system**, **Light**, and **Dark** themes, with a quick theme toggle
+  button in the header and full design-token styling across the drop zone,
+  editor, popovers, and Settings dialog.
+- **Curated document and slide themes.**
+  - **Document styles** (`Clean`, `Editorial`, `Technical`, `Modern accent`,
+    and `Compact`) style PDF, HTML, and EPUB exports directly from the
+    conversion screen, Settings → Appearance, or `--theme` on the command line.
+    EPUB overrides remain e-reader-safe so night and sepia modes continue to
+    work.
+  - **Slide themes** (`Minimal light`, `Dark slate`, `Midnight indigo`, and
+    `Warm paper`) style reveal.js decks from the conversion screen,
+    Settings → Appearance, or `--slide-theme` on the command line. Dark slide
+    themes automatically switch code highlighting to the dark syntax palette.
+- **Cleaner start screen, categorized output picker, and real progress bar.**
+  - The start screen uses a crisp inline SVG hero graphic and a collapsible
+    formats summary instead of a wall of extensions.
+  - Output formats are grouped into *Documents*, *Books & slides*, and
+    *Tables* with cohesive inline SVG icons (replacing raw status emojis across
+    the app).
+  - Long conversions now display a visual progress bar (determinate fill or
+    animated indeterminate bar).
+- **Editor telemetry, result metadata, and drag-to-reorder.**
+  - The editor shows a live summary bar with word count, reading time, and
+    detected diagrams, formulas, tables, and images.
+  - Saved results show formatted file size along with PDF page count or slide
+    count; batch results show per-file and total sizes.
+  - Multi-file inputs can now be reordered by dragging their grip handles in
+    addition to the keyboard-accessible up/down buttons.
+- **Branded About window and TTY-aware CLI polish.** Help → About now displays
+  the app emblem and version/offline badges, and the command line adds
+  TTY-aware colored status messages and a concise completion summary on stderr
+  while keeping stdout strictly file paths for scripts (honoring `NO_COLOR`).
 
 ## What's new in 1.5.8
 

@@ -1,5 +1,16 @@
 import type { PdfPageSize, PdfRenderOptions, ReadOptions } from './types'
 import type { PictureFormat, RenderFormat } from './rendered-blocks'
+import {
+  APP_THEMES,
+  DEFAULT_APP_THEME,
+  DEFAULT_DOCUMENT_THEME,
+  DEFAULT_SLIDE_THEME,
+  DOCUMENT_THEMES,
+  SLIDE_THEMES,
+  type AppTheme,
+  type DocumentTheme,
+  type SlideTheme,
+} from './themes'
 import { DEFAULT_PDF_SCALE, MAX_SCALE, MIN_SCALE, PDF_PAGE_SIZES } from './pdf-options'
 import { isKnownLanguage } from '../ocr/languages'
 
@@ -24,6 +35,8 @@ export const SETTINGS_VERSION = 1
 export interface Settings {
   /** The schema these settings follow: always SETTINGS_VERSION once parsed. */
   version: number
+  /** App UI theme, default document style (PDF/HTML/EPUB), and default slide deck theme. */
+  appearance: { theme: AppTheme; documentTheme: DocumentTheme; slideTheme: SlideTheme }
   /** What a picture the target can't hold becomes. Transparent pictures and drawings stay PNG/SVG whatever this says. */
   pictures: { format: PictureFormat }
   /** Fetching a document's web pictures, and whether intranet addresses may be among them. */
@@ -86,6 +99,11 @@ function deepFreeze<T>(value: T): T {
  */
 export const DEFAULT_SETTINGS: Readonly<Settings> = deepFreeze({
   version: SETTINGS_VERSION,
+  appearance: {
+    theme: DEFAULT_APP_THEME,
+    documentTheme: DEFAULT_DOCUMENT_THEME,
+    slideTheme: DEFAULT_SLIDE_THEME,
+  },
   pictures: { format: 'auto' },
   web: { fetchPictures: true, allowLocalNetwork: true },
   rendered: { format: 'svg' },
@@ -108,6 +126,11 @@ const oneOf = (values: readonly string[]): Rule => ({
 })
 
 const RULES: { [S in SettingsSection]: Record<keyof Settings[S], Rule> } = {
+  appearance: {
+    theme: oneOf(APP_THEMES),
+    documentTheme: oneOf(DOCUMENT_THEMES),
+    slideTheme: oneOf(SLIDE_THEMES),
+  },
   pictures: { format: oneOf(['auto', 'jpeg', 'png']) },
   web: { fetchPictures: isBoolean, allowLocalNetwork: isBoolean },
   rendered: { format: oneOf(['svg', 'png']) },
@@ -336,6 +359,8 @@ export function withoutSettings(raw: Raw, section?: SettingsSection): Raw {
 
 /** What a conversion runs with: the settings, with the request's shown controls on top. */
 export interface EffectiveOptions {
+  documentTheme: DocumentTheme
+  slideTheme: SlideTheme
   pictureFormat: PictureFormat
   fetchPictures: boolean
   allowLocalNetwork: boolean
@@ -376,7 +401,14 @@ export function mergeSettings(settings: Readonly<Settings>, request: unknown): E
   }
   if (readReq.jsonAs === 'table' || readReq.jsonAs === 'text') read.jsonAs = readReq.jsonAs
 
+  const slidesReq = isRecord(req.slides) ? req.slides : {}
   return {
+    documentTheme: RULES.appearance.documentTheme.ok(req.documentTheme)
+      ? (req.documentTheme as DocumentTheme)
+      : settings.appearance.documentTheme,
+    slideTheme: RULES.appearance.slideTheme.ok(slidesReq.theme)
+      ? (slidesReq.theme as SlideTheme)
+      : settings.appearance.slideTheme,
     pictureFormat: settings.pictures.format,
     fetchPictures: settings.web.fetchPictures,
     allowLocalNetwork: settings.web.allowLocalNetwork,

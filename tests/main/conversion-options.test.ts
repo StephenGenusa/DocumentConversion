@@ -15,12 +15,14 @@ describe('conversionOptions (settings + request)', () => {
     ocr: { language: 'deu' },
     code: { color: false },
     web: { fetchPictures: false, allowLocalNetwork: false },
+    appearance: { theme: 'dark', documentTheme: 'editorial', slideTheme: 'slate' },
   }).settings
 
   it('takes every option from the settings when the request carries none', () => {
     expect(conversionOptions(saved, {})).toEqual({
       pdf: { pageSize: 'A4', scale: 1.1, headerFooter: true, landscape: 'auto' },
-      slides: { splitOn: 'auto' },
+      slides: { splitOn: 'auto', theme: 'slate' },
+      documentTheme: 'editorial',
       renderedFormat: 'png',
       pictureFormat: 'png',
       ocr: false,
@@ -38,14 +40,16 @@ describe('conversionOptions (settings + request)', () => {
   it("a shown control's value wins for this conversion", () => {
     const opts = conversionOptions(saved, {
       pdf: { pageSize: 'Legal', scale: 0.75, landscape: true },
-      slides: { splitOn: 'h2' },
+      slides: { splitOn: 'h2', theme: 'midnight' },
+      documentTheme: 'modern',
       renderedFormat: 'svg',
       ocr: true,
       ocrLanguage: 'fra',
       read: { transcriptTimestamps: true, jsonAs: 'text' },
     })
     expect(opts.pdf).toEqual({ pageSize: 'Legal', scale: 0.75, headerFooter: true, landscape: true })
-    expect(opts.slides).toEqual({ splitOn: 'h2' })
+    expect(opts.slides).toEqual({ splitOn: 'h2', theme: 'midnight' })
+    expect(opts.documentTheme).toBe('modern')
     expect(opts.renderedFormat).toBe('svg')
     expect(opts.ocr).toBe(true)
     expect(opts.ocrLanguage).toBe('fra')

@@ -6,6 +6,7 @@ import { parseDocument } from 'htmlparser2'
 import { Element, type AnyNode } from 'domhandler'
 import render from 'dom-serializer'
 import { escapeHtml, highlightCodeBlocks } from '../shell'
+import { epubThemeCss, type DocumentTheme } from '../themes'
 import { EPUB_HLJS_CSS } from '../hljs'
 import type { HubDocument } from '../types'
 import { RENDERED_MARKER } from '../draw-blocks'
@@ -325,6 +326,8 @@ export interface EpubOptions {
   notes?: 'epub' | 'plain'
   /** Code colored by language: on unless false (ConvertOptions.codeColor). */
   codeColor?: boolean
+  /** Visual document theme override (e-reader safe). */
+  theme?: DocumentTheme
 }
 
 export async function writeEpub(doc: HubDocument, opts: EpubOptions = {}): Promise<Buffer> {
@@ -360,7 +363,11 @@ export async function writeEpub(doc: HubDocument, opts: EpubOptions = {}): Promi
 </container>`,
   )
   const css =
-    STYLESHEET + (/<dl\b/.test(doc.html) ? DEFINITION_CSS : '') + (/<mark\b/.test(doc.html) ? MARK_CSS : '') + (highlighted.any ? EPUB_HLJS_CSS : '')
+    STYLESHEET +
+    (opts.theme ? epubThemeCss(opts.theme) : '') +
+    (/<dl\b/.test(doc.html) ? DEFINITION_CSS : '') +
+    (/<mark\b/.test(doc.html) ? MARK_CSS : '') +
+    (highlighted.any ? EPUB_HLJS_CSS : '')
   zip.file(`${OEBPS}/style.css`, css)
   for (const part of parts) zip.file(`${OEBPS}/${part.file}`, chapterDocument(part.title, part.body))
   zip.file(`${OEBPS}/nav.xhtml`, navDocument(parts))

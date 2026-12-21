@@ -17,13 +17,17 @@ import { OutputPicker } from './components/OutputPicker'
 import { ResultView } from './components/ResultView'
 import { BatchResults } from './components/BatchResults'
 import { SettingsDialog } from './components/SettingsDialog'
-import { IconSettings } from './components/editor-icons'
+import { IconBrand, IconMoon, IconSettings, IconSun, IconSystem } from './components/editor-icons'
+import { applyAppTheme, nextAppTheme, themeButtonLabel } from './lib/theme'
+import { reorderItems } from './lib/reorder'
 import { applyLiveEdit, keepEdits, markDiskState, saveCopyFormat, toRequest, type LiveEdit } from './lib/items'
 import { allowedMergeTargets, allowedTargets } from '../../core/target-validity'
 import { DEFAULT_SETTINGS } from '../../core/settings'
 import { hubFeatures } from '../../core/rendered-blocks'
 import type {
+  AppTheme,
   BatchRow,
+  DocumentTheme,
   OpenedSample,
   PdfOptions,
   ReadOptions,
@@ -52,8 +56,10 @@ function App(): React.JSX.Element {
   // The conversion screen's values start from the settings and last this
   // session; a change here is never written back (settings spec 6).
   // Session-persistent so repeated conversions keep the chosen page setup.
+  const [appTheme, setAppTheme] = useState<AppTheme>(DEFAULT_SETTINGS.appearance.theme)
   const [pdfOptions, setPdfOptions] = useState<PdfOptions>({ ...BUILT_IN_START.pdf, landscape: 'auto' })
-  const [slideOptions, setSlideOptions] = useState<SlideOptions>({ splitOn: 'auto' })
+  const [documentTheme, setDocumentTheme] = useState<DocumentTheme>(BUILT_IN_START.documentTheme)
+  const [slideOptions, setSlideOptions] = useState<SlideOptions>({ splitOn: 'auto', theme: BUILT_IN_START.slideTheme })
   // Diagrams as SVG or PNG (spec B4).
   const [renderedFormat, setRenderedFormat] = useState<RenderedFormat>(BUILT_IN_START.renderedFormat)
   const [ocrLanguage, setOcrLanguage] = useState(BUILT_IN_START.ocrLanguage)
@@ -83,6 +89,10 @@ function App(): React.JSX.Element {
     })
   }, [])
 
+  useEffect(() => {
+    applyAppTheme(appTheme)
+  }, [appTheme])
+
   // The saved settings, now and whenever they change: each screen value still
   // at the old setting follows; one changed this session stays as it is.
   useEffect(() => {
@@ -92,11 +102,17 @@ function App(): React.JSX.Element {
       const before = startRef.current
       const after = sessionStart(settings)
       startRef.current = after
+      setAppTheme(settings.appearance.theme)
       setPdfOptions((p) => ({
         ...p,
         pageSize: followSetting(p.pageSize, before.pdf.pageSize, after.pdf.pageSize),
         scale: followSetting(p.scale, before.pdf.scale, after.pdf.scale),
         headerFooter: followSetting(p.headerFooter ?? false, before.pdf.headerFooter, after.pdf.headerFooter),
+      }))
+      setDocumentTheme((t) => followSetting(t, before.documentTheme, after.documentTheme))
+      setSlideOptions((s) => ({
+        ...s,
+        theme: followSetting(s.theme ?? before.slideTheme, before.slideTheme, after.slideTheme),
       }))
       setRenderedFormat((f) => followSetting(f, before.renderedFormat, after.renderedFormat))
       setOcrLanguage((l) => followSetting(l, before.ocrLanguage, after.ocrLanguage))
@@ -396,7 +412,7 @@ function App(): React.JSX.Element {
         const payload = {
           ...req,
           target,
-          ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, renderedFormat }),
+          ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
           jobId,
         }
         const res =
@@ -410,7 +426,7 @@ function App(): React.JSX.Element {
         const res = await window.api.convertMerge({
           items: list.map((i) => toRequest(i, ocrLanguage)),
           target,
-          ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, renderedFormat }),
+          ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
           headings,
           jobId,
         })
@@ -422,7 +438,7 @@ function App(): React.JSX.Element {
       const res = await window.api.convertBatch({
         items: list.map((i) => toRequest(i, ocrLanguage)),
         target,
-        ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, renderedFormat }),
+        ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
         jobId,
       })
       if (res.status === 'batch') showBatch({ outDir: res.outDir, rows: res.rows })
@@ -451,7 +467,7 @@ function App(): React.JSX.Element {
       const res = await window.api.convertAndSave({
         ...toRequest(item, ocrLanguage),
         target: format.target,
-        ...appliedOptions(format.target, controlInputs, { pdf: pdfOptions, slides: slideOptions, renderedFormat }),
+        ...appliedOptions(format.target, controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
         jobId,
       })
       showResult(res)
@@ -492,7 +508,7 @@ function App(): React.JSX.Element {
       const res = await window.api.convertBatch({
         items: [toRequest(item, ocrLanguage)],
         target,
-        ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, renderedFormat }),
+        ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
         jobId,
         outDir,
       })
@@ -522,6 +538,10 @@ function App(): React.JSX.Element {
       ;[next[idx], next[to]] = [next[to], next[idx]]
       return next
     })
+  }
+
+  function reorderList(fromIndex: number, toIndex: number): void {
+    setItems((prev) => reorderItems(prev, fromIndex, toIndex))
   }
 
   function removeItem(id: string): void {
@@ -604,26 +624,50 @@ function App(): React.JSX.Element {
 
   const showResults = result !== null || batch !== null
 
+  function cycleTheme(): void {
+    const next = nextAppTheme(appTheme)
+    setAppTheme(next)
+    void window.api.setSetting('appearance.theme', next)
+  }
+
   return (
     <div className="app">
       <header className="app__header">
-        <h1>Document Converter</h1>
-        {/* The start screen has its own Settings link, beside About. */}
-        {(hasInput || showResults) && (
+        <div className="app__brand">
+          <IconBrand size={30} />
+          <div className="app__brand-text">
+            <div className="app__title-row">
+              <h1>Document Converter</h1>
+              <span className="app__badge">100% Local · Offline</span>
+            </div>
+            <p>
+              Files, web pages and the clipboard → PDF, Word, Markdown, HTML, EPUB, Kindle and slides.
+            </p>
+          </div>
+        </div>
+        <div className="app__header-actions">
           <button
             type="button"
-            className="btn btn--icon btn--ghost app__settings"
-            aria-label="Settings"
-            title="Settings"
-            onClick={() => setSettingsOpen(true)}
+            className="btn btn--icon btn--ghost app__theme-btn"
+            aria-label={themeButtonLabel(appTheme)}
+            title={themeButtonLabel(appTheme)}
+            onClick={cycleTheme}
           >
-            <IconSettings />
+            {appTheme === 'dark' ? <IconMoon /> : appTheme === 'light' ? <IconSun /> : <IconSystem />}
           </button>
-        )}
-        <p>
-          Files, web pages and the clipboard → PDF, Word, Markdown, HTML, EPUB, Kindle and slides. Runs entirely on your
-          computer.
-        </p>
+          {/* The start screen has its own Settings link, beside About. */}
+          {(hasInput || showResults) && (
+            <button
+              type="button"
+              className="btn btn--icon btn--ghost app__settings"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <IconSettings />
+            </button>
+          )}
+        </div>
       </header>
       <main
         className={`app__main${dragOver ? ' app__main--drag' : ''}`}
@@ -690,6 +734,7 @@ function App(): React.JSX.Element {
                 onModeChange={setMode}
                 onHeadingsChange={setHeadings}
                 onMove={moveItem}
+                onReorder={reorderList}
                 onRemove={removeItem}
                 onEdit={editItem}
                 onImageModeChange={(id, m) => updateItem(id, { imageMode: m })}
@@ -737,6 +782,8 @@ function App(): React.JSX.Element {
               slideOptions={slideOptions}
               onSlideOptionsChange={setSlideOptions}
               onPdfOptionsChange={setPdfOptions}
+              documentTheme={documentTheme}
+              onDocumentThemeChange={setDocumentTheme}
               renderedFormat={renderedFormat}
               onRenderedFormatChange={setRenderedFormat}
               allowed={allowed}
@@ -766,11 +813,27 @@ function App(): React.JSX.Element {
         */}
         {busy && progress && (
           <div className="progress" role="status" aria-live="polite">
-            <span>
-              {progress.stage}
-              {progress.percent != null ? ` — ${Math.round(progress.percent)}%` : ''}
-            </span>
-            <button className="btn" onClick={() => jobRef.current && window.api.cancel(jobRef.current)}>
+            <div className="progress__body">
+              <div className="progress__head">
+                <span className="progress__stage">{progress.stage}</span>
+                {progress.percent != null && (
+                  <span className="progress__pct">{Math.round(progress.percent)}%</span>
+                )}
+              </div>
+              <div
+                className="progress__track"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress.percent != null ? Math.round(progress.percent) : undefined}
+              >
+                <div
+                  className={`progress__fill${progress.percent == null ? ' progress__fill--indeterminate' : ''}`}
+                  style={progress.percent != null ? { width: `${Math.min(100, Math.max(0, Math.round(progress.percent)))}%` } : undefined}
+                />
+              </div>
+            </div>
+            <button className="btn btn--mini" onClick={() => jobRef.current && window.api.cancel(jobRef.current)}>
               {cancelLabel}
             </button>
           </div>

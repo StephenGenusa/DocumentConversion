@@ -266,19 +266,19 @@ describe('keeping what this app does not know', () => {
   it('keeps unknown keys, and a newer version, through a change and a reset', async () => {
     await writeFile(
       file,
-      JSON.stringify({ version: 3, appearance: { theme: 'dark' }, pdf: { pageSize: 'A4', margins: 'narrow' } }),
+      JSON.stringify({ version: 3, experimental: { mode: 'beta' }, pdf: { pageSize: 'A4', margins: 'narrow' } }),
     )
     const store = open()
     expect(store.get().pdf.pageSize).toBe('A4')
     await store.set({ key: 'code.color', value: false })
     expect(await onDisk()).toEqual({
       version: 3,
-      appearance: { theme: 'dark' },
+      experimental: { mode: 'beta' },
       pdf: { pageSize: 'A4', margins: 'narrow' },
       code: { color: false },
     })
     await store.reset({})
-    expect(await onDisk()).toEqual({ version: 3, appearance: { theme: 'dark' }, pdf: { margins: 'narrow' } })
+    expect(await onDisk()).toEqual({ version: 3, experimental: { mode: 'beta' }, pdf: { margins: 'narrow' } })
   })
 })
 
