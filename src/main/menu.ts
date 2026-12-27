@@ -9,6 +9,8 @@ export interface MenuActions {
   openSettings: () => void
   /** Help → Sample Documents → one of them, opened as an untitled copy. */
   openSample: (id: SampleId) => void
+  /** File → Print… (Cmd/Ctrl+P). */
+  printCurrent?: () => void
 }
 
 /**
@@ -60,8 +62,14 @@ export function menuTemplate(platform: NodeJS.Platform, actions: MenuActions): M
       { role: 'help', submenu: [samples] },
     ]
   }
+  const printItem: MenuItemConstructorOptions = {
+    id: 'print',
+    label: 'Print…',
+    accelerator: 'CmdOrCtrl+P',
+    click: () => actions.printCurrent?.(),
+  }
   return [
-    { label: '&File', submenu: [settings, { type: 'separator' }, { role: 'quit' }] },
+    { label: '&File', submenu: [printItem, { type: 'separator' }, settings, { type: 'separator' }, { role: 'quit' }] },
     { role: 'editMenu' },
     { label: '&Help', submenu: [samples, { type: 'separator' }, about] },
   ]

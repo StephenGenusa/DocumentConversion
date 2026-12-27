@@ -77,9 +77,9 @@ describe('OutputPicker grouping and theme controls', () => {
   it('organizes target formats into labeled groups with SVG icons', () => {
     act(() => root.render(createElement(OutputPicker, baseProps)))
     const groups = [...host.querySelectorAll('.chip-group__label')].map((el) => el.textContent)
-    expect(groups).toEqual(['Documents', 'Books & slides', 'Tables'])
+    expect(groups).toEqual(['Documents', 'Books & slides', 'Images & tables'])
     const chips = [...host.querySelectorAll('.chip')]
-    expect(chips).toHaveLength(12)
+    expect(chips).toHaveLength(15)
     for (const chip of chips) expect(chip.querySelector('svg')).not.toBeNull()
   })
 

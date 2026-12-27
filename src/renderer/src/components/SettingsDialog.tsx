@@ -431,15 +431,43 @@ function OcrPacks({
               </div>
             )}
             {l.source === 'downloaded' && asking !== l.code && (
-              <button
-                type="button"
-                className="btn btn--mini"
-                aria-label={`Remove ${l.name}`}
-                disabled={busy !== null}
-                onClick={() => ask(l.code)}
-              >
-                Remove
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn--mini"
+                  aria-label={`Remove ${l.name}`}
+                  disabled={busy !== null}
+                  onClick={() => ask(l.code)}
+                >
+                  Remove
+                </button>
+                {!l.downloaded?.includes('best') && (
+                  <button
+                    type="button"
+                    className="btn btn--mini"
+                    aria-label={`Download high-accuracy model for ${l.name}`}
+                    disabled={busy !== null}
+                    onClick={async () => {
+                      setBusy(l.code)
+                      onStatus(`Downloading high-accuracy model for ${l.name} (${megabytes(l.size.best)})…`)
+                      try {
+                        const res = await window.api.downloadOcrLanguage(l.code, 'best')
+                        if (res.kind === 'ok') {
+                          await refresh()
+                          announcePacksChanged()
+                          onStatus(`High-accuracy model for ${l.name} is installed.`)
+                        } else if (res.kind === 'error') {
+                          onStatus(`Download failed: ${res.message}`)
+                        }
+                      } finally {
+                        setBusy(null)
+                      }
+                    }}
+                  >
+                    High accuracy ({megabytes(l.size.best)})
+                  </button>
+                )}
+              </>
             )}
           </li>
         ))}

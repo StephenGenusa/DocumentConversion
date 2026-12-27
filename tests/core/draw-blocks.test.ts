@@ -31,7 +31,7 @@ function fakeRenderer(): { render: RenderBlocks; calls: RenderRequest[][] } {
 }
 
 /** Every target with a place for a picture; Word and Kindle get PNG. */
-const DRAWING_TARGETS: TargetFormat[] = ['pdf', 'html', 'revealjs', 'epub', 'azw4', 'docx', 'azw3']
+const DRAWING_TARGETS: TargetFormat[] = ['pdf', 'html', 'revealjs', 'epub', 'azw4', 'docx', 'azw3', 'odt', 'png', 'jpg']
 
 describe('drawBlocks (spec B3, B7) with a fake renderer', () => {
   it('draws for every picture target, and for no other', () => {
@@ -76,6 +76,9 @@ describe('drawBlocks (spec B3, B7) with a fake renderer', () => {
       revealjs: svgCapable,
       epub: svgCapable,
       azw4: svgCapable,
+      odt: svgCapable,
+      png: svgCapable,
+      jpg: svgCapable,
       docx: { undefined: 'png', svg: 'png', png: 'png' },
       azw3: { undefined: 'png', svg: 'png', png: 'png' },
     })

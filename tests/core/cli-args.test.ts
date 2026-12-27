@@ -235,9 +235,9 @@ describe('--diagrams', () => {
   })
 
   it('exits 2 for an output that cannot take it (Word is always PNG)', () => {
-    for (const t of ['pdf', 'html', 'revealjs', 'epub', 'azw4'] as const) expect(checkFlagScope(['--diagrams'], t, ['md']), t).toBeNull()
+    for (const t of ['pdf', 'html', 'revealjs', 'epub', 'azw4', 'odt', 'png', 'jpg'] as const) expect(checkFlagScope(['--diagrams'], t, ['md']), t).toBeNull()
     for (const t of ['docx', 'azw3', 'md', 'txt', 'csv', 'json', 'xlsx'] as const) {
-      expect(checkFlagScope(['--diagrams'], t, ['md']), t).toMatch(/^--diagrams applies only to pdf, html, revealjs, epub, azw4 output/)
+      expect(checkFlagScope(['--diagrams'], t, ['md']), t).toMatch(/^--diagrams applies only to pdf, html, revealjs, epub, azw4, odt, png, jpg output/)
     }
   })
 

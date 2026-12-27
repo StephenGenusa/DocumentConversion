@@ -1421,6 +1421,33 @@ function equationNotice(equations: WordEquation[], ctx?: ReadContext): void {
   )
 }
 
+async function coreMetadata(bytes: Buffer): Promise<{
+  title?: string
+  author?: string
+  subject?: string
+  date?: string
+  docLanguage?: string
+}> {
+  try {
+    const zip = await JSZip.loadAsync(bytes)
+    const xml = await zip.files['docProps/core.xml']?.async('string')
+    if (!xml) return {}
+    const pick = (tag: string): string | undefined => {
+      const m = new RegExp(`<${tag}\\b[^>]*>([^<]+)<\\/${tag}>`, 'i').exec(xml)
+      return m ? decodeXml(m[1]).trim() || undefined : undefined
+    }
+    return {
+      title: pick('dc:title'),
+      author: pick('dc:creator'),
+      subject: pick('dc:subject'),
+      date: pick('dcterms:created'),
+      docLanguage: pick('dc:language'),
+    }
+  } catch {
+    return {}
+  }
+}
+
 export async function readDocx(src: SourceInput, ctx?: ReadContext): Promise<HubDocument> {
   const ledger = createImageLedger(archiveInlineBudget(src.bytes.byteLength))
   // Code first: a paragraph holding an equation is never code, and the code's
@@ -1433,7 +1460,7 @@ export async function readDocx(src: SourceInput, ctx?: ReadContext): Promise<Hub
   // Last: code and equations are taken out first, so neither is read as highlighted.
   const shading = await shadingAsHighlight(unshaded)
   const bytes = shading?.bytes ?? unshaded
-  const [{ value }, flags, header, numIds, aligns] = await Promise.all([
+  const [{ value }, flags, header, numIds, aligns, meta] = await Promise.all([
     mammoth.convertToHtml(
       { buffer: bytes },
       {
@@ -1445,6 +1472,7 @@ export async function readDocx(src: SourceInput, ctx?: ReadContext): Promise<Hub
     headerTitle(bytes),
     listNumIds(bytes),
     cellAligns(bytes),
+    coreMetadata(src.bytes),
   ])
   const converted = marksToHub(math ? restoreEquations(value, math.marker, math.equations) : value)
   if (math) equationNotice(math.equations, ctx)
@@ -1453,5 +1481,13 @@ export async function readDocx(src: SourceInput, ctx?: ReadContext): Promise<Hub
   )
   // After keepTabsVisible: a tab in code stays a tab.
   const withCode = code ? restoreCodeBlocks(code.inline ? codeInsideFormatting(html) : html, code.marker, code.blocks) : html
-  return withHeaderTitle(wordNotesToHub(withCode), header)
+  const doc = withHeaderTitle(wordNotesToHub(withCode), header)
+  return {
+    ...doc,
+    ...(doc.title || meta.title ? { title: doc.title || meta.title } : {}),
+    ...(meta.author ? { author: meta.author } : {}),
+    ...(meta.subject ? { subject: meta.subject } : {}),
+    ...(meta.date ? { date: meta.date } : {}),
+    ...(meta.docLanguage ? { docLanguage: meta.docLanguage } : {}),
+  }
 }

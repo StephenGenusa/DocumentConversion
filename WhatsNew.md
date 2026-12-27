@@ -3,6 +3,7 @@
 Release notes for Document Converter, newest first. See the
 [README](README.md) for what the app does and how to use it.
 
+- [1.7.0](#whats-new-in-170)
 - [1.6.1](#whats-new-in-161)
 - [1.6.0](#whats-new-in-160)
 - [1.5.8](#whats-new-in-158)
@@ -18,6 +19,67 @@ Release notes for Document Converter, newest first. See the
 - [1.3](#whats-new-in-13)
 - [1.2](#whats-new-in-12)
 - [1.1](#whats-new-in-11)
+
+## What's new in 1.7.0
+
+- **Three new output formats (15 total): ODT, PNG, and JPG.**
+  - **ODT** exports native OpenDocument Text files with headings, lists, tables,
+    code blocks, links, and embedded images.
+  - **PNG** and **JPG** export rasterized page images rendered from PDF output.
+- **In-app preview and direct printing.**
+  - Preview output before saving for **PDF**, **HTML**, **EPUB**,
+    **reveal.js slides**, **Markdown**, **plain text**, **CSV**, and **JSON**
+    — all under the app's strict CSP without relaxing sandboxing. PDF previews
+    render rasterized PNG page cards (`Page 1 of N`); reveal.js previews show
+    static themed slide cards without running inline scripts.
+  - **File → Print…** (`Ctrl+P` / `Cmd+P`) sends the converted document to the
+    system print dialog.
+- **Document metadata, Table of Contents, and custom CSS.**
+  - Round-trip `title`, `author`, `language`, `subject`, and `date` metadata
+    across Markdown YAML front matter, HTML, EPUB, DOCX, PDF, and Kindle
+    (AZW3/AZW4), with UI overrides under *More options* and `--title`,
+    `--author`, and `--lang` on the command line.
+  - Optional auto-generated **Table of Contents** (`--toc`, `--toc-depth 1–6`)
+    and **custom local CSS** injection (`--css <file>`) for PDF, HTML, EPUB,
+    AZW3, and reveal.js.
+- **Richer PDF, EPUB, and slide export options.**
+  - **PDF:** custom uniform margins (`--margin`), page ranges (`--pages`),
+    page rotation (`--rotate 0|90|180|270`), header/footer templates
+    (`{title}`, `{date}`, `{page}`, `{pages}`), and password prompt support for
+    encrypted PDFs (`--password`).
+  - **EPUB / AZW3:** configurable chapter splitting (`--epub-split`) and cover
+    image toggle (`--no-cover`).
+  - **Slides (reveal.js):** transition styles (`--slide-transition`), aspect
+    ratios (`4:3` / `16:9`, `--slide-aspect`), and automatic math-formula
+    contrast inversion on dark slide themes.
+  - **Tables:** single-table selector when exporting multi-table documents to
+    CSV or JSON.
+- **Editor and UI improvements.**
+  - **Compact edit-screen conversion bar:** while editing, *Convert to*
+    collapses to a single-row bar with a grouped format dropdown, **Options ▾**
+    to expand the full controls, and inline *Preview*, *Convert to clipboard*,
+    and *Convert & Save* buttons — nearly tripling editor height.
+  - **Single-row toolbar** at the default window width, with an inline image
+    picker icon (`Insert image`), heading levels 4–6 in the style dropdown, and
+    table cell alignment (*Left*, *Center*, *Right*).
+  - **HTML source mode** (*Source* / *Rich* toggle), **recent files** on the
+    start screen, recursive folder drops, batch filename templates
+    (`--out-pattern`), high-accuracy (`best`) OCR model download option in
+    Settings, and shortcuts `Ctrl+Enter` (convert & save) and `Ctrl+Shift+C`
+    (convert to clipboard).
+- **Expanded command line.** Added stdin (`-`), stdout (`--out -`), recursive
+  directory input, `--quiet`, `--json`, `--watch`, and flags for all new
+  metadata, ToC, CSS, PDF, EPUB, slide, and naming options.
+- **Quality fixes.**
+  - MathML-to-TeX conversion when reading HTML math elements.
+  - Definition-list-only paste detection as Markdown.
+  - Inline highlight styles for pasted syntax-highlighted code blocks.
+  - Fixed EPUB `<dc:language>` mistakenly inheriting code-language values
+    (e.g. `python`) instead of the document's language.
+  - Fixed hardcoded `"English"` OCR language labels in the input card and
+    result view.
+  - Fixed dark-mode styling on metadata/PDF text and number inputs in *More
+    options*.
 
 ## What's new in 1.6.1
 

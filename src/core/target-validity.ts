@@ -26,11 +26,11 @@ function targetsFor(input: TargetValidityInput): TargetFormat[] {
   // drawing. OCR is never offered for either (its text is in the file, not
   // in pixels), so an imageMode carried on its item changes nothing.
   if (input.format === 'svg' || (input.format === 'image' && input.imageMode !== 'ocr')) {
-    return ['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4']
+    return ['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg']
   }
   // An EMF or WMF also as its words (owner, 2026-10-17): its text is drawn
   // as text, so txt and Markdown give its labels (drawing-text.ts).
-  if (input.format === 'metafile') return ['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'txt', 'md']
+  if (input.format === 'metafile') return ['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg', 'txt', 'md']
   return TARGET_FORMATS
 }
 
@@ -58,7 +58,7 @@ export function allowedTargets(inputs: TargetValidityInput[]): TargetFormat[] {
  *
  * One list, so the next binary target cannot be added to half of them.
  */
-export const BINARY_TARGETS: TargetFormat[] = ['docx', 'pdf', 'epub', 'xlsx', 'azw3', 'azw4']
+export const BINARY_TARGETS: TargetFormat[] = ['docx', 'pdf', 'epub', 'xlsx', 'azw3', 'azw4', 'odt', 'png', 'jpg']
 
 export function isBinaryTarget(target: TargetFormat): boolean {
   return BINARY_TARGETS.includes(target)

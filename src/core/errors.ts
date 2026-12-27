@@ -20,6 +20,9 @@ export type ConversionErrorCode =
   | 'merge-empty'
   /** A file the app was given is no longer on disk to be read. */
   | 'source-missing'
+  /** An encrypted PDF needs a password, or the supplied password was rejected. */
+  | 'password-required'
+  | 'wrong-password'
 
 export class ConversionError extends Error {
   constructor(

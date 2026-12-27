@@ -60,7 +60,7 @@ describe('output controls', () => {
 describe('the Diagrams choice (spec B4)', () => {
   const drawn: ControlInput = { source: 'md', features: { diagrams: true, math: false } }
   const plain: ControlInput = { source: 'md', features: { diagrams: false, math: false } }
-  const svgTargets = ['pdf', 'html', 'revealjs', 'epub', 'azw4']
+  const svgTargets = ['pdf', 'html', 'revealjs', 'epub', 'azw4', 'odt', 'png', 'jpg']
 
   it('shows for the outputs that take SVG, when an input has a diagram', () => {
     for (const t of TARGET_FORMATS) expect(showsOutput('renderedFormat', t, [plain, drawn]), t).toBe(svgTargets.includes(t))

@@ -6,6 +6,7 @@ import { decodeTextBytes } from './txt'
 import { inlineMhtmlPictures, unpackMhtml } from '../mhtml'
 import { tagForeignCodeBlocks } from '../code-language'
 import { diagramLanguage, type DiagramLanguage } from '../rendered-blocks'
+import { mathmlToTex } from '../mathml-tex'
 
 // linkedom's elements type as plain DOM Elements; named once so the helpers
 // below can take one without every call site repeating the cast.
@@ -326,6 +327,13 @@ function tagFormulas(root: DomElement): void {
     if (!tex || (display === undefined && !pandoc)) continue
     placeFormula(el, tex, display ?? (tokens.includes('display') || el.tagName.toLowerCase() === 'div'))
   }
+  for (const el of Array.from(root.querySelectorAll('math'))) {
+    if (!root.contains(el) || el.closest('pre, code')) continue
+    const tex = mathmlToTex(el.outerHTML)
+    if (!tex) continue
+    const display = (el.getAttribute('display') ?? '').toLowerCase() === 'block'
+    placeFormula(el, tex, display)
+  }
 }
 
 /** Elements whose text MathJax and KaTeX leave alone, and so do we; and their own ignore classes. */
@@ -445,10 +453,27 @@ export async function readHtml(src: SourceInput): Promise<HubDocument> {
   const decoded = decodeTextBytes(bytes, (saved?.html.charset) ?? declaredCharset(bytes))
   const raw = saved ? inlineMhtmlPictures(decoded, saved) : decoded
   const titleMatch = /<title[^>]*>([^<]*)<\/title>/i.exec(raw)
+  const metaContent = (name: string): string | undefined => {
+    const tag = new RegExp(`<meta\\b[^>]*\\bname=["']${name}["'][^>]*>`, 'i').exec(raw)?.[0]
+    if (!tag) return undefined
+    const val = /\bcontent=["']([^"']*)["']/i.exec(tag)?.[1]?.trim()
+    return val || undefined
+  }
+  const htmlLang = /<html\b[^>]*\blang=["']([^"']+)["']/i.exec(raw)?.[1]?.trim() || undefined
+  const author = metaContent('author')
+  const subject = metaContent('description')
+  const date = metaContent('date')
   // An SVG drawn in the page becomes an SVG image (svg-images.ts) before
   // anything else reads the markup: an HTML parser would lower-case its names.
   const clean = sanitizeToHub(prepare(inlineSvgElements(raw)))
   const h1Match = /<h1[^>]*>([^<]*)<\/h1>/i.exec(clean)
   const title = (titleMatch?.[1] || h1Match?.[1] || '').trim() || undefined
-  return { html: clean, title }
+  return {
+    html: clean,
+    title,
+    ...(author ? { author } : {}),
+    ...(htmlLang ? { docLanguage: htmlLang } : {}),
+    ...(subject ? { subject } : {}),
+    ...(date ? { date } : {}),
+  }
 }

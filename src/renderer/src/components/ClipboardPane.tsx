@@ -35,6 +35,8 @@ export function ClipboardPane({
   onReset: () => void
 }): React.JSX.Element {
   const [stats, setStats] = useState(() => computeDocStats(html))
+  const [sourceMode, setSourceMode] = useState(false)
+  const [sourceText, setSourceText] = useState(html)
 
   const editor = useEditor({
     extensions: EDITOR_EXTENSIONS,
@@ -68,11 +70,25 @@ export function ClipboardPane({
   })
 
   useEffect(() => {
-    liveRef.current = () => ({ id: itemId, html: editor?.getHTML() ?? html })
+    liveRef.current = () => ({ id: itemId, html: sourceMode ? sourceText : (editor?.getHTML() ?? html) })
     return () => {
       liveRef.current = null
     }
-  }, [editor, html, itemId, liveRef])
+  }, [editor, html, itemId, liveRef, sourceMode, sourceText])
+
+  function toggleSourceMode(): void {
+    if (!sourceMode) {
+      const current = editor?.getHTML() ?? html
+      setSourceText(current)
+      setSourceMode(true)
+    } else {
+      if (editor && !editor.isDestroyed) {
+        editor.commands.setContent(sourceText)
+        setStats(computeDocStats(sourceText))
+      }
+      setSourceMode(false)
+    }
+  }
 
   const statItems = formatDocStats(stats)
 
@@ -81,12 +97,27 @@ export function ClipboardPane({
       <div className="card__row">
         <span className="card__label">Input</span>
         <span className="card__name">{sourceLabel}</span>
+        <button type="button" className="btn btn--mini" onClick={toggleSourceMode} title={sourceMode ? 'Switch back to rich editor' : 'View/edit raw HTML source'}>
+          {sourceMode ? 'Rich' : 'Source'}
+        </button>
         <button className="btn btn--ghost" onClick={onReset}>
           Change
         </button>
       </div>
-      <EditorToolbar editor={editor} sourceFormat={sourceFormat} />
-      <EditorContent editor={editor} className="clip-pane__editor" />
+      {!sourceMode && <EditorToolbar editor={editor} sourceFormat={sourceFormat} />}
+      {sourceMode ? (
+        <textarea
+          className="clip-pane__source"
+          aria-label="HTML source"
+          value={sourceText}
+          onChange={(e) => {
+            setSourceText(e.target.value)
+            setStats(computeDocStats(e.target.value))
+          }}
+        />
+      ) : (
+        <EditorContent editor={editor} className="clip-pane__editor" />
+      )}
       <div className="clip-pane__status" aria-label="Document summary">
         {statItems.map((item, idx) => (
           <span key={item} className={idx >= 2 ? 'clip-pane__status-pill' : undefined}>

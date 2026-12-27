@@ -71,6 +71,14 @@ describe('the Formula and Diagram menus', () => {
     expect(button('Diagram')).toBeNull()
     expect(button('Insert footnote')).not.toBeNull()
   })
+
+  it('renders Insert image as a compact icon button instead of a wide text button', () => {
+    mount('md')
+    const imgBtn = button('Insert image')
+    expect(imgBtn).not.toBeNull()
+    expect(imgBtn!.classList.contains('btn--icon')).toBe(true)
+    expect(imgBtn!.querySelector('svg')).not.toBeNull()
+  })
 })
 
 describe('the Highlight button and Mod-Shift-H', () => {

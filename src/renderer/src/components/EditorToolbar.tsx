@@ -9,6 +9,7 @@ import {
   IconClose,
   IconCode,
   IconDiagram,
+  IconImage,
   IconLink,
   IconOrderedList,
   IconQuote,
@@ -78,6 +79,9 @@ const BLOCKS = [
   ['h1', 'Heading 1'],
   ['h2', 'Heading 2'],
   ['h3', 'Heading 3'],
+  ['h4', 'Heading 4'],
+  ['h5', 'Heading 5'],
+  ['h6', 'Heading 6'],
   ['code', 'Code block'],
 ] as const
 
@@ -368,6 +372,13 @@ export function EditorToolbar({
         chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
       ),
       icon('Horizontal rule', <IconRule />, false, () => chain().setHorizontalRule().run()),
+      icon('Insert image', <IconImage />, false, () => {
+        void window.api.pickImageFile().then((picked) => {
+          if (picked && !editor.isDestroyed) {
+            editor.chain().focus().setImage({ src: picked.dataUrl, alt: picked.alt }).run()
+          }
+        })
+      }),
       // A reference at the cursor and its note at the end, with the cursor in the note.
       {
         ...icon('Insert footnote', <span className="tb-fn">fn</span>, false, () => chain().insertFootnote().run()),
@@ -415,6 +426,9 @@ export function EditorToolbar({
       text('Row −', () => chain().deleteRow().run()),
       text('Col +', () => chain().addColumnAfter().run()),
       text('Col −', () => chain().deleteColumn().run()),
+      text('Left', () => chain().setCellAttribute('textAlign', 'left').run()),
+      text('Center', () => chain().setCellAttribute('textAlign', 'center').run()),
+      text('Right', () => chain().setCellAttribute('textAlign', 'right').run()),
       text('Delete table', () => chain().deleteTable().run()),
     ])
   }
@@ -832,7 +846,7 @@ function text(label: string, onClick: () => void): Control & { kind: 'button' } 
 function blockOf(editor: Editor | null): string {
   if (!editor) return 'p'
   if (editor.isActive('codeBlock')) return 'code'
-  for (const level of [1, 2, 3] as const) {
+  for (const level of [1, 2, 3, 4, 5, 6] as const) {
     if (editor.isActive('heading', { level })) return `h${level}`
   }
   return 'p'
@@ -842,5 +856,5 @@ function setBlock(editor: Editor, value: string): void {
   const chain = editor.chain().focus()
   if (value === 'code') chain.setCodeBlock().run()
   else if (value === 'p') chain.setParagraph().run()
-  else chain.setHeading({ level: Number(value.slice(1)) as 1 | 2 | 3 }).run()
+  else chain.setHeading({ level: Number(value.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6 }).run()
 }

@@ -4,7 +4,7 @@ import { ConversionError } from '../../src/core/errors'
 
 describe('core types', () => {
   it('lists the writable target formats', () => {
-    expect(TARGET_FORMATS).toEqual(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'csv', 'json', 'xlsx'])
+    expect(TARGET_FORMATS).toEqual(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg', 'csv', 'json', 'xlsx'])
   })
   it('lists every source format including read-only ones', () => {
     expect(SOURCE_FORMATS).toEqual(

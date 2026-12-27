@@ -8,7 +8,8 @@ import render from 'dom-serializer'
 import { escapeHtml, highlightCodeBlocks } from '../shell'
 import { epubThemeCss, type DocumentTheme } from '../themes'
 import { EPUB_HLJS_CSS } from '../hljs'
-import type { HubDocument } from '../types'
+import { safeDocLang } from '../metadata'
+import type { EpubExportOptions, HubDocument } from '../types'
 import { RENDERED_MARKER } from '../draw-blocks'
 
 /**
@@ -126,20 +127,32 @@ export function unwrapContainers(nodes: AnyNode[]): AnyNode[] {
  * huge XHTML file is exactly the shape that makes an e-reader crawl. Content
  * before the first heading is kept as its own chapter rather than dropped.
  */
-export function splitChapters(nodes: AnyNode[]): Chapter[] {
+export function splitChapters(nodes: AnyNode[], splitOn: EpubExportOptions['splitOn'] = 'auto'): Chapter[] {
   const count = (tag: string): number => nodes.filter((n) => isElement(n) && n.name === tag).length
+  const isSplit = (n: AnyNode): boolean => {
+    if (!isElement(n)) return false
+    if (splitOn === 'hr') return n.name === 'hr'
+    if (splitOn === 'h1') return n.name === 'h1'
+    if (splitOn === 'h2') return n.name === 'h2'
+    return level !== '' && n.name === level
+  }
   const level = count('h1') >= 2 ? 'h1' : count('h2') >= 2 ? 'h2' : count('h1') === 1 ? 'h1' : ''
 
   const chapters: Chapter[] = []
   let current: Chapter | null = null
   for (const node of nodes) {
-    if (level !== '' && isElement(node) && node.name === level) {
+    if (splitOn === 'hr' && isElement(node) && node.name === 'hr') {
+      current = null
+      continue
+    }
+    if (isSplit(node)) {
       current = { title: textOf(node) || `Chapter ${chapters.length + 1}`, nodes: [node] }
       chapters.push(current)
       continue
     }
     if (!current) {
-      current = { title: 'Start', nodes: [] }
+      const heading = isElement(node) && /^h[1-6]$/.test(node.name) ? textOf(node) : ''
+      current = { title: heading || (chapters.length === 0 ? 'Start' : `Chapter ${chapters.length + 1}`), nodes: [] }
       chapters.push(current)
     }
     current.nodes.push(node)
@@ -206,9 +219,9 @@ function toXhtml(nodes: AnyNode[]): string {
   return render(nodes, { xmlMode: true, decodeEntities: true, selfClosingTags: true })
 }
 
-function chapterDocument(title: string, body: string): string {
+function chapterDocument(title: string, body: string, language = 'en'): string {
   return `<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="${NS}" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en">
+<html xmlns="${NS}" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${escapeHtml(language)}">
 <head><meta charset="utf-8"/><title>${escapeHtml(title)}</title>
 <link rel="stylesheet" type="text/css" href="style.css"/></head>
 <body>
@@ -217,12 +230,12 @@ ${body}
 </html>`
 }
 
-function navDocument(chapters: { file: string; title: string }[]): string {
+function navDocument(chapters: { file: string; title: string }[], language = 'en'): string {
   const items = chapters
     .map((c) => `<li><a href="${c.file}">${escapeHtml(c.title)}</a></li>`)
     .join('\n')
   return `<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="${NS}" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en">
+<html xmlns="${NS}" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${escapeHtml(language)}">
 <head><meta charset="utf-8"/><title>Contents</title></head>
 <body>
 <nav epub:type="toc" id="toc"><h1>Contents</h1><ol>
@@ -258,9 +271,10 @@ function opfDocument(
   language: string,
   chapters: { id: string; file: string }[],
   images: ExtractedImage[],
+  meta: { author?: string; subject?: string; date?: string; includeCover?: boolean } = {},
 ): string {
   // The document's first own picture; a drawn diagram never is one.
-  const cover = images.find((img) => img.ownPicture)
+  const cover = meta.includeCover === false ? undefined : images.find((img) => img.ownPicture)
   const manifest = [
     '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
     '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
@@ -273,13 +287,20 @@ function opfDocument(
     ),
   ].join('\n')
   const spine = chapters.map((c) => `<itemref idref="${c.id}"/>`).join('\n')
+  const extraMeta = [
+    meta.author ? `<dc:creator>${escapeHtml(meta.author)}</dc:creator>` : '',
+    meta.subject ? `<dc:subject>${escapeHtml(meta.subject)}</dc:subject>` : '',
+    meta.date ? `<dc:date>${escapeHtml(meta.date)}</dc:date>` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
   return `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:title>${escapeHtml(title)}</dc:title>
 <dc:language>${escapeHtml(language)}</dc:language>
 <dc:identifier id="bookid">urn:uuid:${uid}</dc:identifier>
-</metadata>
+${extraMeta ? `${extraMeta}\n` : ''}</metadata>
 <manifest>
 ${manifest}
 </manifest>
@@ -317,7 +338,7 @@ function linkAcrossChapters(parts: { file: string; nodes: AnyNode[] }[]): void {
   }
 }
 
-export interface EpubOptions {
+export interface EpubOptions extends EpubExportOptions {
   /**
    * How footnotes are written. EPUB readers pop up `noteref` links; the AZW3
    * writer, which repackages this EPUB, resolves no links between chapter
@@ -328,6 +349,8 @@ export interface EpubOptions {
   codeColor?: boolean
   /** Visual document theme override (e-reader safe). */
   theme?: DocumentTheme
+  /** User-supplied CSS appended to style.css. */
+  customCss?: string
 }
 
 export async function writeEpub(doc: HubDocument, opts: EpubOptions = {}): Promise<Buffer> {
@@ -338,7 +361,7 @@ export async function writeEpub(doc: HubDocument, opts: EpubOptions = {}): Promi
   const dom = parseDocument(highlighted.html)
   const nodes = unwrapContainers(dom.children as AnyNode[])
   const images = extractImages(nodes)
-  const chapters = splitChapters(nodes)
+  const chapters = splitChapters(nodes, opts.splitOn)
   const split = (chapters.length > 0 ? chapters : [{ title: 'Document', nodes }]).map((c, i) => ({
     id: `ch${i + 1}`,
     file: `ch${String(i + 1).padStart(3, '0')}.xhtml`,
@@ -350,7 +373,13 @@ export async function writeEpub(doc: HubDocument, opts: EpubOptions = {}): Promi
 
   const uid = randomUUID()
   const title = doc.title?.trim() || 'Document'
-  const language = doc.language?.trim() || 'en'
+  // doc.language holds the dominant programming language for code inputs, not
+  // a BCP 47 human language tag (see types.ts); use doc.docLanguage validated
+  // as BCP 47, falling back to 'en'.
+  const language = safeDocLang(doc.docLanguage)
+  const author = doc.author?.trim() || undefined
+  const subject = doc.subject?.trim() || undefined
+  const date = doc.date?.trim() || undefined
 
   const zip = new JSZip()
   // FIRST and STORED — see the file header comment. Both are load-bearing.
@@ -367,12 +396,13 @@ export async function writeEpub(doc: HubDocument, opts: EpubOptions = {}): Promi
     (opts.theme ? epubThemeCss(opts.theme) : '') +
     (/<dl\b/.test(doc.html) ? DEFINITION_CSS : '') +
     (/<mark\b/.test(doc.html) ? MARK_CSS : '') +
-    (highlighted.any ? EPUB_HLJS_CSS : '')
+    (highlighted.any ? EPUB_HLJS_CSS : '') +
+    (opts.customCss?.trim() ? `\n${opts.customCss}\n` : '')
   zip.file(`${OEBPS}/style.css`, css)
-  for (const part of parts) zip.file(`${OEBPS}/${part.file}`, chapterDocument(part.title, part.body))
-  zip.file(`${OEBPS}/nav.xhtml`, navDocument(parts))
+  for (const part of parts) zip.file(`${OEBPS}/${part.file}`, chapterDocument(part.title, part.body, language))
+  zip.file(`${OEBPS}/nav.xhtml`, navDocument(parts, language))
   zip.file(`${OEBPS}/toc.ncx`, ncxDocument(uid, title, parts))
-  zip.file(`${OEBPS}/content.opf`, opfDocument(uid, title, language, parts, images))
+  zip.file(`${OEBPS}/content.opf`, opfDocument(uid, title, language, parts, images, { author, subject, date, includeCover: opts.includeCover }))
   for (const img of images) zip.file(`${OEBPS}/images/${img.name}`, img.bytes)
 
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }) as Promise<Buffer>

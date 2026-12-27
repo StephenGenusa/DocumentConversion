@@ -55,7 +55,15 @@ export function createPdfWriter(render: RenderHtmlToPdf, shellOpts?: Pick<ShellO
     const shell = (body: string): string =>
       renderDocumentShell(
         { ...doc, html: body },
-        { ...shellOpts, target: 'pdf', codeColor: opts?.codeColor, theme: opts?.documentTheme, fillPage, turnedPages },
+        {
+          ...shellOpts,
+          target: 'pdf',
+          codeColor: opts?.codeColor,
+          theme: opts?.documentTheme,
+          customCss: opts?.customCss,
+          fillPage,
+          turnedPages,
+        },
       )
 
     // A document printed in parts is linked whole, once, before it is cut:

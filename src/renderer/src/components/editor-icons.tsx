@@ -116,6 +116,16 @@ export function IconRule(): React.JSX.Element {
   )
 }
 
+export function IconImage(): React.JSX.Element {
+  return (
+    <svg {...svg}>
+      <rect x="2" y="3" width="12" height="10" rx="1.2" />
+      <circle cx="5.5" cy="6.2" r="1" fill="currentColor" stroke="none" />
+      <path d="m2.5 11.5 3.2-3 2.5 2.2 2-1.8 3.3 2.6" />
+    </svg>
+  )
+}
+
 export function IconUndo(): React.JSX.Element {
   return (
     <svg {...svg}>

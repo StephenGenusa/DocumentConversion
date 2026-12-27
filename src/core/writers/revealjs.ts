@@ -3,6 +3,7 @@ import { footnotesForOutput } from '../footnotes'
 import { headingAnchorsForOutput } from '../heading-anchors'
 import { escapeHtml, highlightCodeBlocks, markTaskLists } from '../shell'
 import { slideThemeCss } from '../themes'
+import { safeDocLang } from '../metadata'
 import { DARK_CODE_GROUND, DARK_CODE_TEXT, HLJS_CSS, HLJS_DARK_CSS } from '../hljs'
 import { relativeLuminance } from '../css-color'
 import { REVEAL_CSS, REVEAL_JS, REVEAL_NOTES_PLUGIN, REVEAL_VERSION } from '../assets/reveal.generated'
@@ -46,12 +47,17 @@ const LEFT_AS_IS = ['plaintext', 'text', 'math', 'mermaid', 'dot']
  * a luminance of about 0.18), light otherwise, and light when it names no
  * color that can be read (a var(), a gradient).
  */
-export function codeCss(themeCss: string): string {
+export function isDarkSlideTheme(themeCss: string): boolean {
   const declared = [...themeCss.matchAll(/--r-background-color:\s*([^;}]+)/g)].pop()?.[1]
   const luminance = declared === undefined ? undefined : relativeLuminance(declared)
   // Where white text and black text contrast equally: (1 + 0.05) / (L + 0.05) = (L + 0.05) / 0.05.
-  const dark = luminance !== undefined && luminance < Math.sqrt(1.05 * 0.05) - 0.05
-  return dark
+  return luminance !== undefined && luminance < Math.sqrt(1.05 * 0.05) - 0.05
+}
+
+const DARK_SLIDE_FORMULA_CSS = '\n  .reveal section img[data-rendered="formula"] { filter: invert(0.92) hue-rotate(180deg); }\n'
+
+export function codeCss(themeCss: string): string {
+  return isDarkSlideTheme(themeCss)
     ? `
   .reveal pre code.hljs { background: ${DARK_CODE_GROUND}; color: ${DARK_CODE_TEXT}; }
 ${HLJS_DARK_CSS}`
@@ -153,6 +159,80 @@ export function sectionHeadingsCss(slidesHtml: string[]): string {
   return long ? '\n  .reveal h2, .reveal h3, .reveal h4, .reveal h5, .reveal h6 { text-transform: none; }\n' : ''
 }
 
+/**
+ * Strip reveal.js scripts and lay out every `<section>` as a visible static
+ * slide card using the deck's own theme and code-highlight stylesheets.
+ * Used for in-app preview inside a strict `sandbox=""` iframe where inline JS
+ * is intentionally blocked by CSP.
+ */
+export function buildStaticSlidesPreview(deckHtml: string, opts: { aspect?: '4:3' | '16:9' } = {}): string {
+  const ratio = opts.aspect === '16:9' ? '16 / 9' : '4 / 3'
+  const noScripts = deckHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+  const overrideCss = `<style>
+  html, body {
+    color-scheme: dark;
+    height: auto !important;
+    min-height: 100%;
+    overflow: auto !important;
+    background: #1e2430 !important;
+    margin: 0 !important;
+    padding: 20px !important;
+    box-sizing: border-box;
+  }
+  .reveal {
+    height: auto !important;
+    overflow: visible !important;
+    font-family: var(--r-main-font, -apple-system, "Segoe UI", Roboto, sans-serif);
+    font-size: 20px !important;
+  }
+  .reveal .slides {
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    height: auto !important;
+    transform: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 20px !important;
+    align-items: center !important;
+    text-align: left !important;
+    counter-reset: slide-num;
+  }
+  .reveal .slides > section {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+    width: min(820px, 100%) !important;
+    aspect-ratio: ${ratio};
+    box-sizing: border-box !important;
+    padding: 40px 52px !important;
+    background: var(--r-background-color, #ffffff) !important;
+    color: var(--r-main-color, #18181b) !important;
+    border-radius: 8px !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35) !important;
+    overflow: hidden !important;
+    counter-increment: slide-num;
+  }
+  .reveal .slides > section::after {
+    content: counter(slide-num);
+    position: absolute;
+    right: 16px;
+    bottom: 12px;
+    font-size: 12px;
+    opacity: 0.55;
+  }
+  .reveal .slides > section aside.notes { display: none !important; }
+  .reveal .slides > section img { max-width: 100% !important; max-height: 60% !important; object-fit: contain; }
+  .reveal .slides > section pre { max-width: 100%; overflow: auto; }
+  .reveal .slides > section table { width: 100%; border-collapse: collapse; }
+</style>`
+  return noScripts.includes('</head>') ? noScripts.replace('</head>', `${overrideCss}\n</head>`) : `${overrideCss}${noScripts}`
+}
+
 /** reveal expects `<aside class="notes">`; the hub carries a bare `<aside>`. */
 function notesMarkup(notes: string[]): string {
   if (notes.length === 0) return ''
@@ -192,10 +272,16 @@ export async function writeRevealJs(doc: HubDocument, opts?: ConvertOptions): Pr
 
   const themeCss = slideThemeCss(opts?.slides?.theme)
   const combinedThemeCss = `${REVEAL_CSS}\n${themeCss}`
+  const isWide = opts?.slides?.aspect === '16:9'
+  const slideW = isWide ? 1280 : 960
+  const slideH = isWide ? 720 : 700
+  const transition = opts?.slides?.transition ?? 'slide'
+  const lang = safeDocLang(doc.docLanguage)
+  const customCss = opts?.customCss?.trim() ? `<style>${opts.customCss}</style>\n` : ''
 
   return Buffer.from(
     `<!doctype html>
-<html lang="en">
+<html lang="${escapeHtml(lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -203,8 +289,8 @@ export async function writeRevealJs(doc: HubDocument, opts?: ConvertOptions): Pr
 <!-- reveal.js ${REVEAL_VERSION}, MIT, (C) Hakim El Hattab and contributors -->
 <style>${REVEAL_CSS}</style>
 <style>${themeCss}</style>
-<style>${DECK_CSS}${sectionHeadingsCss(slides.map((s) => s.html))}</style>
-${colored ? `<style>${codeCss(combinedThemeCss)}</style>\n` : ''}</head>
+<style>${DECK_CSS}${sectionHeadingsCss(slides.map((s) => s.html))}${isDarkSlideTheme(combinedThemeCss) ? DARK_SLIDE_FORMULA_CSS : ''}</style>
+${colored ? `<style>${codeCss(combinedThemeCss)}</style>\n` : ''}${customCss}</head>
 <body>
 <div class="reveal"><div class="slides">
 ${sections}
@@ -212,8 +298,8 @@ ${sections}
 <script>${REVEAL_JS}</script>
 <script>${REVEAL_NOTES_PLUGIN}</script>
 <script>
-Reveal.initialize({ hash: true, slideNumber: 'c/t', width: 960, height: 700, plugins: [ RevealNotes ] });
-${FIT_SLIDES_JS}
+Reveal.initialize({ hash: true, slideNumber: 'c/t', width: ${slideW}, height: ${slideH}, transition: '${transition}', plugins: [ RevealNotes ] });
+${FIT_SLIDES_JS.replace('var W = 960, H = 700,', `var W = ${slideW}, H = ${slideH},`)}
 </script>
 </body>
 </html>

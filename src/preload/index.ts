@@ -2,25 +2,6 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { dirname } from 'node:path'
 import { electronAPI } from '@electron-toolkit/preload'
 
-type TargetFormat = 'txt' | 'md' | 'docx' | 'pdf' | 'html' | 'csv' | 'json' | 'xlsx'
-type SourceFormat =
-  | TargetFormat
-  | 'eml'
-  | 'msg'
-  | 'rtf'
-  | 'image'
-  | 'code'
-  | 'ipynb'
-  | 'pptx'
-  | 'doc'
-  | 'epub'
-  | 'mbox'
-  | 'odt'
-  | 'odp'
-  | 'ics'
-  | 'asciidoc'
-  | 'rst'
-
 const api = {
   openFile: () => ipcRenderer.invoke('app:open-file'),
   detect: (req: { base64: string; filename?: string }) => ipcRenderer.invoke('app:detect', req),
@@ -57,20 +38,24 @@ const api = {
   fileStamp: (handle: string) => ipcRenderer.invoke('app:file-stamp', { handle }),
   loadUriList: (uriList: string) => ipcRenderer.invoke('app:load-uri-list', { uriList }),
   detectText: (text: string) => ipcRenderer.invoke('app:detect-text', { text }),
-  convertAndSave: (req: {
-    base64: string
-    handle?: string
-    filename?: string
-    source: SourceFormat
-    target: TargetFormat
-    pdf?: { scale?: number; pageSize?: string; landscape?: 'auto' | boolean }
-    renderedFormat?: 'svg' | 'png'
-    ocr?: boolean
-    jobId?: string
-    sourceDir?: string
-  }) => ipcRenderer.invoke('app:convert-save', req),
+  convertAndSave: (req: unknown) => ipcRenderer.invoke('app:convert-save', req),
   convertBatch: (req: unknown) => ipcRenderer.invoke('app:convert-batch', req),
   convertMerge: (req: unknown) => ipcRenderer.invoke('app:convert-merge', req),
+  previewOutput: (req: unknown) => ipcRenderer.invoke('app:preview-output', req),
+  printOutput: (req: unknown) => ipcRenderer.invoke('app:print-output', req),
+  pickCssFile: () => ipcRenderer.invoke('app:pick-css-file'),
+  pickImageFile: () => ipcRenderer.invoke('app:pick-image-file'),
+  listRecent: () => ipcRenderer.invoke('app:list-recent'),
+  clearRecent: () => ipcRenderer.invoke('app:clear-recent'),
+  openRecent: (path: string) => ipcRenderer.invoke('app:open-recent', { path }),
+  countTables: (req: unknown) => ipcRenderer.invoke('app:count-tables', req),
+  onPrintRequest: (cb: () => void) => {
+    const listener = (): void => cb()
+    ipcRenderer.on('app:print-request', listener)
+    return () => {
+      ipcRenderer.removeListener('app:print-request', listener)
+    }
+  },
   cancel: (jobId: string) => ipcRenderer.invoke('app:cancel', { jobId }),
   readClipboard: (jobId?: string) => ipcRenderer.invoke('app:read-clipboard', { jobId }),
   sanitizeHtml: (html: string, jobId?: string) => ipcRenderer.invoke('app:sanitize-html', { html, jobId }),
@@ -91,17 +76,7 @@ const api = {
   removeOcrLanguage: (code: string, set?: 'fast' | 'best') =>
     ipcRenderer.invoke('ocr:remove-language', { code, set }),
   resizeContent: (req: { height?: number; reset?: boolean }) => ipcRenderer.invoke('app:resize-content', req),
-  convertAndCopy: (req: {
-    base64: string
-    handle?: string
-    filename?: string
-    source: SourceFormat
-    target: TargetFormat
-    pdf?: { scale?: number; pageSize?: string; landscape?: 'auto' | boolean }
-    renderedFormat?: 'svg' | 'png'
-    ocr?: boolean
-    jobId?: string
-  }) => ipcRenderer.invoke('app:convert-copy', req),
+  convertAndCopy: (req: unknown) => ipcRenderer.invoke('app:convert-copy', req),
   onProgress: (cb: (p: { jobId: string; stage: string; percent?: number }) => void) => {
     const listener = (_e: unknown, p: { jobId: string; stage: string; percent?: number }): void => cb(p)
     ipcRenderer.on('app:progress', listener)

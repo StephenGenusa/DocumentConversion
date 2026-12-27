@@ -1,6 +1,7 @@
 import { createPdfWriter } from './pdf'
 import { buildPalmDb } from './palmdb'
 import { EXTH, buildRecord0, exthString } from './mobi-header'
+import { safeDocLang } from '../metadata'
 import { KINDLE_PAGE_INCHES, type ConvertOptions, type HubDocument, type RenderHtmlToPdf } from '../types'
 
 /**
@@ -67,6 +68,8 @@ export function createAzw4Writer(render: RenderHtmlToPdf) {
     }
 
     const title = doc.title?.trim() || doc.sourceName?.trim() || 'Untitled'
+    const author = doc.author?.trim() || 'Unknown'
+    const lang = safeDocLang(doc.docLanguage)
     const record0 = buildRecord0({
       title,
       fileVersion: 6,
@@ -76,11 +79,13 @@ export function createAzw4Writer(render: RenderHtmlToPdf) {
       firstImageIndex: 0xffffffff,
       exth: [
         exthString(EXTH.updatedTitle, title),
-        exthString(EXTH.author, 'Unknown'),
+        exthString(EXTH.author, author),
         // PDOC, not EBOK: this is a print replica, and saying otherwise makes a
         // Kindle promise reflow it cannot deliver.
         exthString(EXTH.cdeType, 'PDOC'),
-        exthString(EXTH.language, 'en'),
+        exthString(EXTH.language, lang),
+        ...(doc.subject?.trim() ? [exthString(EXTH.subject, doc.subject.trim())] : []),
+        ...(doc.date?.trim() ? [exthString(EXTH.publishingDate, doc.date.trim())] : []),
       ],
     })
 

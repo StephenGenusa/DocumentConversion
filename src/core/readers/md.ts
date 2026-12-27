@@ -458,7 +458,14 @@ function yamlScalar(raw: string): string | undefined {
  * the last test and stays a rule. Only a scalar `title:` is read; there is no
  * YAML parser here, and everything else in the block is discarded.
  */
-export function stripFrontMatter(text: string): { body: string; title?: string } {
+export function stripFrontMatter(text: string): {
+  body: string
+  title?: string
+  author?: string
+  docLanguage?: string
+  subject?: string
+  date?: string
+} {
   const lines = text.split(/\r?\n/)
   if (lines[0]?.trimEnd() !== '---') return { body: text }
   let close = -1
@@ -472,9 +479,25 @@ export function stripFrontMatter(text: string): { body: string; title?: string }
   }
   const block = lines.slice(1, close)
   if (close < 0 || !block.some((l) => KEY_LINE.test(l))) return { body: text }
-  const titleLine = block.find((l) => /^title:/.test(l))
-  const title = titleLine === undefined ? undefined : yamlScalar(titleLine.slice('title:'.length))
-  return { body: lines.slice(close + 1).join('\n'), ...(title ? { title } : {}) }
+  const field = (re: RegExp): string | undefined => {
+    const line = block.find((l) => re.test(l))
+    if (line === undefined) return undefined
+    const colon = line.indexOf(':')
+    return colon >= 0 ? yamlScalar(line.slice(colon + 1)) : undefined
+  }
+  const title = field(/^title:/i)
+  const author = field(/^author:/i)
+  const docLanguage = field(/^(?:lang|language):/i)
+  const subject = field(/^(?:subject|description):/i)
+  const date = field(/^date:/i)
+  return {
+    body: lines.slice(close + 1).join('\n'),
+    ...(title ? { title } : {}),
+    ...(author ? { author } : {}),
+    ...(docLanguage ? { docLanguage } : {}),
+    ...(subject ? { subject } : {}),
+    ...(date ? { date } : {}),
+  }
 }
 
 const CALLOUT = /\.callout-(note|tip|important|warning|caution)\b/i
@@ -522,13 +545,20 @@ export interface MarkdownOptions {
 
 export async function readMarkdown(src: SourceInput, ctx?: ReadContext, opts: MarkdownOptions = {}): Promise<HubDocument> {
   const text = src.bytes.toString('utf8').replace(/^\uFEFF/, '')
-  const { body: unfenced, title } = opts.frontMatter === false ? { body: text } : stripFrontMatter(text)
-  const body = /\.(rmd|qmd)$/i.test(src.filename ?? '') ? quartoDivs(unfenced) : unfenced
+  const fm = opts.frontMatter === false ? { body: text } : stripFrontMatter(text)
+  const body = /\.(rmd|qmd)$/i.test(src.filename ?? '') ? quartoDivs(fm.body) : fm.body
   // Inline HTML may draw an SVG; it becomes an SVG image, as in a page.
   // Pictures by path are read from the document's folder first; only what
   // that leaves unresolved is stripped.
   const html = stripUnresolvableImageSrc(await inlineLocalImages(inlineSvgElements(md.render(body, {})), ctx))
   // Notes are lifted BEFORE sanitizing: the sanitizer drops comments, so a
   // `<!-- notes: ... -->` left until after it would simply be gone.
-  return { html: escapeQuotesInText(sanitizeToHub(notesToHub(html))), ...(title ? { title } : {}) }
+  return {
+    html: escapeQuotesInText(sanitizeToHub(notesToHub(html))),
+    ...(fm.title ? { title: fm.title } : {}),
+    ...(fm.author ? { author: fm.author } : {}),
+    ...(fm.docLanguage ? { docLanguage: fm.docLanguage } : {}),
+    ...(fm.subject ? { subject: fm.subject } : {}),
+    ...(fm.date ? { date: fm.date } : {}),
+  }
 }

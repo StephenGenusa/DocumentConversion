@@ -298,6 +298,21 @@ function writeAt(path, content) {
   const when = new Date(Date.UTC(2026, 0, 1, 0, 0, ++tick * 5))
   utimesSync(path, when, when)
 }
+/** Select an output format whether OutputPicker is expanded (chips) or compact (dropdown). */
+const selectTarget = (label) =>
+  js(`(() => {
+    const sel = document.querySelector('select[aria-label="Convert to format"]');
+    if (sel) {
+      const opt = [...sel.options].find((o) => o.textContent.trim() === ${JSON.stringify(label)});
+      if (!opt) throw new Error('Target option not found: ' + ${JSON.stringify(label)});
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)});
+    if (!btn) throw new Error('Target button not found: ' + ${JSON.stringify(label)});
+    btn.click();
+  })()`)
 async function dropFile(path, name) {
   await js(
     `(() => { const dt=new DataTransfer(); dt.setData('text/uri-list', ${JSON.stringify(pathToFileURL(path).href)}); document.querySelector('.dropzone').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true})) })()`,
@@ -616,7 +631,7 @@ try {
   await js(`${EDITOR}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`)
   await waitFor(`document.querySelector('.rb').dataset.state === 'picture'`, 'the diagram to close')
   check('closing the editor leaves the new drawing in place', (await firstSrc()) !== before, 'unchanged picture')
-  await click('HTML')
+  await selectTarget('HTML')
   await click('Convert to clipboard')
   await waitFor(resultIsUp, 'a result')
   const clip = await mainEval(`(() => { const { clipboard } = process.mainModule.require('electron'); return { html: clipboard.readHTML(), text: clipboard.readText() } })()`)
@@ -963,7 +978,7 @@ try {
   console.log(`note  first color: grammar not loaded ${JSON.stringify(cold)}, loaded ${JSON.stringify(warm)}`)
   check('a block in a language not loaded yet is colored once its grammar is in, and at once after that', !cold.sync && cold.ms < 1000 && warm.sync, JSON.stringify({ cold, warm }))
   await js(`${EDITOR}.editor.commands.setContent(${JSON.stringify(pastedHtml)})`)
-  await click('HTML')
+  await selectTarget('HTML')
   await click('Convert to clipboard')
   await waitFor(resultIsUp, 'a result')
   const highlighted = await mainEval(`process.mainModule.require('electron').clipboard.readHTML()`)
@@ -983,7 +998,7 @@ try {
   await waitFor(`!!${EDITOR}`, 'the edit pane')
   const fromPyCharm = await js(`${EDITOR}.editor.getHTML()`)
   check('a PyCharm rich-text copy opens as a Python code block', /^<pre><code class="language-python">import math\n\ndef greet/.test(fromPyCharm), fromPyCharm.slice(0, 200))
-  await click('HTML')
+  await selectTarget('HTML')
   await click('Convert to clipboard')
   await waitFor(resultIsUp, 'a result')
   const pyCharmOut = await mainEval(`process.mainModule.require('electron').clipboard.readHTML()`)
@@ -1014,7 +1029,7 @@ try {
   // Edits in the pane survive a result being shown and dismissed.
   await paste('.dropzone', '# Title\n\nOriginal body.')
   await waitFor(`!!${EDITOR}`, 'the edit pane')
-  await click('Markdown')
+  await selectTarget('Markdown')
 
   // At the size the window opens at, the formatting toolbar is one row.
   const bar = await js(`(() => {
@@ -1173,7 +1188,7 @@ try {
     const shown = await js(`(() => { const i=document.querySelector('.clip-pane__editor img[src^="data:image/svg+xml"]'); return { w: i.naturalWidth, h: i.naturalHeight, svgInPage: !!document.querySelector('.clip-pane__editor svg') } })()`)
     check('the editor shows the SVG as an image', shown.w === 480 && shown.h === 300 && !shown.svgInPage, JSON.stringify(shown))
     // Converted to the clipboard as HTML, the picture goes as a PNG: Word and Outlook show no pasted SVG.
-    await click('HTML')
+    await selectTarget('HTML')
     await click('Convert to clipboard')
     await waitFor(resultIsUp, 'a result')
     const pasted = await mainEval(`(() => { const { clipboard } = process.mainModule.require('electron'); return clipboard.readHTML() })()`)

@@ -1,6 +1,6 @@
-import { existsSync, statSync } from 'fs'
-import { readFile, writeFile, mkdir } from 'fs/promises'
-import { basename, dirname, join, resolve } from 'path'
+import { existsSync, statSync, watch as fsWatch } from 'fs'
+import { readFile, writeFile, mkdir, readdir } from 'fs/promises'
+import { basename, dirname, join, relative, resolve } from 'path'
 import { app } from 'electron'
 import { parseArgs, USAGE, checkFlagScope, type CliRequest } from '../cli/args'
 import { formatCliError, formatCliNote, formatCliSummary, useColor } from '../cli/format'
@@ -13,6 +13,7 @@ import { detect } from '../core/detect'
 import { allowedTargets } from '../core/target-validity'
 import { expandZipArchive } from '../core/zip-expand'
 import { resolveOutPath } from '../cli/out-path'
+import { formatOutputName } from '../core/naming'
 import { EXTENSIONS, type SourceFormat, type WritePart } from '../core/types'
 import { protectFile, isProtected } from './protected-files'
 
@@ -46,9 +47,35 @@ function cliSettings(req: CliRequest): { settings: Readonly<Settings> } | { erro
 
 interface LoadedInputFile {
   path: string
-  /** Only archive entries carry bytes; real files are re-read when converted. */
+  /** Relative subfolder when expanded from a directory input. */
+  relDir?: string
+  /** Only archive entries and stdin carry bytes; real files are re-read when converted. */
   bytes?: Buffer
   source: SourceFormat
+}
+
+async function readStdin(): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  for await (const chunk of process.stdin) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+  }
+  return Buffer.concat(chunks)
+}
+
+async function walkDir(dir: string, root = dir): Promise<Array<{ full: string; relDir: string }>> {
+  const out: Array<{ full: string; relDir: string }> = []
+  const entries = await readdir(dir, { withFileTypes: true })
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') || entry.name === 'Thumbs.db' || entry.name === 'node_modules') continue
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      out.push(...(await walkDir(full, root)))
+    } else if (entry.isFile()) {
+      const rel = relative(root, dir)
+      out.push({ full, relDir: rel === '.' ? '' : rel })
+    }
+  }
+  return out
 }
 
 
@@ -88,8 +115,21 @@ export async function runCli(argv: string[]): Promise<number> {
   const startedAt = Date.now()
   let writtenFiles = 0
   let writtenBytes = 0
-  for (const note of built.notes) console.error(formatCliNote('settings', note, color))
+  const jsonResults: Array<{ input: string; output?: string; bytes?: number; error?: string }> = []
+  const quiet = req.quiet === true
+  const toStdout = req.out === '-'
+  if (!quiet && !req.json) {
+    for (const note of built.notes) console.error(formatCliNote('settings', note, color))
+  }
   const opts = built.options
+  if (req.css) {
+    try {
+      opts.customCss = await readFile(req.css, 'utf8')
+    } catch (err) {
+      console.error(formatCliError(`--css: ${(err as Error).message}`, color))
+      return 2
+    }
+  }
 
   let failed = 0
 
@@ -97,6 +137,7 @@ export async function runCli(argv: string[]): Promise<number> {
   const noteFor =
     (name: string) =>
     (_kind: string, message: string, suggestion?: { pageSize: string; landscape: boolean }): void => {
+      if (quiet || req.json) return
       const flags = suggestion
         ? ` Try: --page ${suggestion.pageSize} --orientation ${suggestion.landscape ? 'landscape' : 'portrait'}`
         : ''
@@ -107,36 +148,48 @@ export async function runCli(argv: string[]): Promise<number> {
   /**
    * Resolve inputs to a work list WITHOUT holding their bytes: reading all of
    * them up front meant a 94 MB corpus peaked at 2 GB (4 GB to docx). Only
-   * archive entries, which have no path of their own, keep their buffer.
+   * archive entries and stdin keep their buffer.
    */
   const loaded: LoadedInputFile[] = []
+  const addFile = async (input: string, relDir?: string): Promise<void> => {
+    const bytes = input === '-' ? await readStdin() : await readFile(input)
+    if (input !== '-') protectFile(input)
+    const displayName = input === '-' ? 'stdin' : basename(input)
+    if (req.from) {
+      loaded.push({ path: displayName === 'stdin' ? 'stdin' : input, relDir, ...(input === '-' ? { bytes } : {}), source: req.from })
+      return
+    }
+    const det = detect(bytes, input === '-' ? undefined : displayName)
+    if (det.kind === 'unsupported') throw new Error(det.reason)
+    if (det.kind === 'archive') {
+      for (const entry of await expandZipArchive(bytes)) {
+        const entryDet = detect(entry.bytes, entry.filename)
+        if (entryDet.kind !== 'ok') continue
+        loaded.push({ path: entry.filename, relDir, bytes: entry.bytes, source: entryDet.format })
+      }
+      return
+    }
+    loaded.push({ path: input === '-' ? 'stdin' : input, relDir, ...(input === '-' ? { bytes } : {}), source: det.format })
+  }
   for (const input of req.inputs) {
     try {
-      const bytes = await readFile(input)
-      // An input, or the archive it came out of, is never written over.
-      protectFile(input)
-      if (req.from) {
-        loaded.push({ path: input, source: req.from })
-        continue
-      }
-      const det = detect(bytes, basename(input))
-      if (det.kind === 'unsupported') throw new Error(det.reason)
-      if (det.kind === 'archive') {
-        // A zip contributes its convertible entries as separate inputs.
-        for (const entry of await expandZipArchive(bytes)) {
-          const entryDet = detect(entry.bytes, entry.filename)
-          if (entryDet.kind !== 'ok') continue
-          loaded.push({ path: entry.filename, bytes: entry.bytes, source: entryDet.format })
+      if (input !== '-' && existsSync(input) && statSync(input).isDirectory()) {
+        for (const f of await walkDir(input)) {
+          await addFile(f.full, f.relDir || undefined)
         }
         continue
       }
-      loaded.push({ path: input, source: det.format })
+      await addFile(input)
     } catch (err) {
       console.error(formatCliError(`${input}: ${(err as Error).message}`, color))
+      jsonResults.push({ input, error: (err as Error).message })
       failed++
     }
   }
-  if (loaded.length === 0) return 1
+  if (loaded.length === 0) {
+    if (req.json) console.log(JSON.stringify({ written: 0, failed, bytes: 0, results: jsonResults }))
+    return 1
+  }
 
   // A strict flag that no target or input here can use is a usage error.
   const misplaced = checkFlagScope(argv, req.to, loaded.map((f) => f.source))
@@ -168,7 +221,14 @@ export async function runCli(argv: string[]): Promise<number> {
     }
   }
 
-  async function writeOut(outPath: string, bytes: Buffer): Promise<void> {
+  async function writeOut(outPath: string, bytes: Buffer, inputName: string): Promise<void> {
+    if (toStdout) {
+      process.stdout.write(bytes)
+      writtenFiles++
+      writtenBytes += bytes.length
+      jsonResults.push({ input: inputName, output: '-', bytes: bytes.length })
+      return
+    }
     // A conversion keeps only what the reader understood: written over its own
     // input (notes.md --to md, beside itself), the rest of the file was lost.
     if (await isProtected(outPath)) {
@@ -181,7 +241,19 @@ export async function runCli(argv: string[]): Promise<number> {
     await writeFile(outPath, bytes)
     writtenFiles++
     writtenBytes += bytes.length
-    console.log(outPath)
+    jsonResults.push({ input: inputName, output: outPath, bytes: bytes.length })
+    if (!req.json) console.log(outPath)
+  }
+
+  function finish(): number {
+    if (req.json) {
+      const payload = JSON.stringify({ written: writtenFiles, failed, bytes: writtenBytes, elapsedMs: Date.now() - startedAt, results: jsonResults })
+      if (toStdout) console.error(payload)
+      else console.log(payload)
+    } else if (!quiet && process.stderr.isTTY) {
+      console.error(formatCliSummary({ written: writtenFiles, failed, bytes: writtenBytes, elapsedMs: Date.now() - startedAt }, color))
+    }
+    return failed ? 1 : 0
   }
 
   function selectTable(parts: WritePart[]): WritePart[] {
@@ -212,22 +284,25 @@ export async function runCli(argv: string[]): Promise<number> {
         req.headings,
         { onAdvice: noteFor(basename(req.out!)) },
       )
-      await writeOut(req.out!, out.parts[0].bytes)
+      await writeOut(req.out!, out.parts[0].bytes, 'merge')
     } catch (err) {
       console.error(formatCliError(`merge: ${(err as Error).message}`, color))
-      return 1
+      jsonResults.push({ input: 'merge', error: (err as Error).message })
+      failed++
+      return finish()
     }
-    if (process.stderr.isTTY) {
-      console.error(formatCliSummary({ written: writtenFiles, failed, bytes: writtenBytes, elapsedMs: Date.now() - startedAt }, color))
-    }
-    return failed ? 1 : 0
+    return finish()
   }
 
   const outIsDir =
-    req.out !== undefined && (loaded.length > 1 || (existsSync(req.out) && statSync(req.out).isDirectory()))
+    !toStdout &&
+    req.out !== undefined &&
+    (loaded.length > 1 || (existsSync(req.out) && statSync(req.out).isDirectory()))
   if (outIsDir) await mkdir(req.out!, { recursive: true })
 
+  let idx = 0
   for (const f of loaded) {
+    idx++
     try {
       // The GUI disables invalid targets; the CLI must refuse them rather than
       // writing, say, a base64 data URI into a .txt file.
@@ -241,29 +316,69 @@ export async function runCli(argv: string[]): Promise<number> {
       const out = await runConversion(await bytesFor(f), basename(f.path), f.source, req.to, opts, {
         onAdvice: noteFor(basename(f.path)),
         sourceDir: folderFor(f),
+        password: opts.password,
+        pages: opts.pdf?.pages,
       })
       const parts = selectTable(out.parts)
       for (const part of parts) {
-        await writeOut(
-          claim(
+        let outPath: string
+        if (toStdout) {
+          outPath = '-'
+        } else if (req.outPattern && outIsDir) {
+          const stem = basename(f.path).replace(/\.[^.]+$/, '')
+          const name = formatOutputName(req.outPattern, {
+            name: stem,
+            ext: `${part.suffix}${EXTENSIONS[req.to]}`,
+            target: req.to,
+            index: idx,
+          })
+          outPath = claim(join(req.out!, f.relDir ?? '', name))
+        } else {
+          const baseDir = outIsDir && f.relDir ? join(req.out!, f.relDir) : req.out
+          outPath = claim(
             resolveOutPath({
-              out: req.out,
+              out: baseDir,
               outIsDir,
               inputPath: f.path,
               suffix: part.suffix,
               ext: EXTENSIONS[req.to],
             }),
-          ),
-          part.bytes,
-        )
+          )
+        }
+        await writeOut(outPath, part.bytes, f.path)
       }
     } catch (err) {
       console.error(formatCliError(`${f.path}: ${(err as Error).message}`, color))
+      jsonResults.push({ input: f.path, error: (err as Error).message })
       failed++
     }
   }
-  if (process.stderr.isTTY) {
-    console.error(formatCliSummary({ written: writtenFiles, failed, bytes: writtenBytes, elapsedMs: Date.now() - startedAt }, color))
+  const code = finish()
+  if (req.watch && !toStdout) {
+    const watchTargets = req.inputs.filter((p) => p !== '-' && existsSync(p))
+    if (watchTargets.length > 0) {
+      if (!quiet && !req.json) console.error(`Watching ${watchTargets.join(', ')} (Ctrl+C to stop)...`)
+      await new Promise<void>((resolveWatch) => {
+        const timers = new Map<string, NodeJS.Timeout>()
+        const watchers = watchTargets.map((targetPath) =>
+          fsWatch(targetPath, { recursive: statSync(targetPath).isDirectory() }, () => {
+            const prev = timers.get(targetPath)
+            if (prev) clearTimeout(prev)
+            timers.set(
+              targetPath,
+              setTimeout(() => {
+                void runCli(argv.filter((a) => a !== '--watch'))
+              }, 200),
+            )
+          }),
+        )
+        process.once('SIGINT', () => {
+          for (const w of watchers) w.close()
+          for (const t of timers.values()) clearTimeout(t)
+          resolveWatch()
+        })
+      })
+    }
   }
-  return failed ? 1 : 0
+  return code
 }

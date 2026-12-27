@@ -11,6 +11,7 @@ import { ConversionError } from '../core/errors'
 import { misnamedNotice } from '../core/detect'
 import { mergeHubDocuments } from '../core/merge'
 import { mergePdfs, type PdfMergeInput } from '../core/pdf-merge'
+import { transformPdfPages } from '../core/pdf-pages'
 import { escapeHtml } from '../core/shell'
 import { runOcr } from './ocr-host'
 import { createSqliteHost } from './sqlite-host'
@@ -102,19 +103,48 @@ function offlinePrintSession(): Session {
   return printSession
 }
 
+function renderTemplate(template: string, titleHtml: string): string {
+  return escapeHtml(template)
+    .replaceAll('{title}', titleHtml)
+    .replaceAll('{date}', '<span class="date"></span>')
+    .replaceAll('{page}', '<span class="pageNumber"></span>')
+    .replaceAll('{pages}', '<span class="totalPages"></span>')
+}
+
 export async function renderHtmlToPdf(html: string, opts?: PdfPrintOptions): Promise<Buffer> {
   // With no options the page is the default one, portrait (the PDF writer always says).
-  const { scale, pageSize, landscape, headerFooter, headerText } = opts ?? { ...normalizePdfOptions(undefined), landscape: false }
+  const { scale, pageSize, landscape, headerFooter, headerText, margins, headerTemplate, footerTemplate } =
+    opts ?? { ...normalizePdfOptions(undefined), landscape: false }
+  const customMargins = margins
+    ? {
+        ...(margins.top !== undefined ? { top: margins.top } : {}),
+        ...(margins.bottom !== undefined ? { bottom: margins.bottom } : {}),
+        ...(margins.left !== undefined ? { left: margins.left } : {}),
+        ...(margins.right !== undefined ? { right: margins.right } : {}),
+      }
+    : undefined
   // Chromium draws header/footer templates inside the page margin: templates
   // need explicit font-size (default renders invisibly) and ~48pt of margin.
+  const titleHtml = headerText ?? ''
   const headerFooterOpts = headerFooter
     ? {
         displayHeaderFooter: true,
-        headerTemplate: `<div style="font-size:9px; width:100%; padding:0 0.4in; display:flex; justify-content:space-between;"><span>${headerText ?? ''}</span><span class="date"></span></div>`,
-        footerTemplate: `<div style="font-size:9px; width:100%; text-align:center;">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>`,
-        margins: { top: HEADER_FOOTER_MARGIN_INCHES, bottom: HEADER_FOOTER_MARGIN_INCHES },
+        headerTemplate: headerTemplate
+          ? `<div style="font-size:9px; width:100%; padding:0 0.4in; display:flex; justify-content:space-between;"><span>${renderTemplate(headerTemplate, titleHtml)}</span></div>`
+          : `<div style="font-size:9px; width:100%; padding:0 0.4in; display:flex; justify-content:space-between;"><span>${titleHtml}</span><span class="date"></span></div>`,
+        footerTemplate: footerTemplate
+          ? `<div style="font-size:9px; width:100%; text-align:center;">${renderTemplate(footerTemplate, titleHtml)}</div>`
+          : `<div style="font-size:9px; width:100%; text-align:center;">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>`,
+        margins: {
+          top: customMargins?.top ?? HEADER_FOOTER_MARGIN_INCHES,
+          bottom: customMargins?.bottom ?? HEADER_FOOTER_MARGIN_INCHES,
+          ...(customMargins?.left !== undefined ? { left: customMargins.left } : {}),
+          ...(customMargins?.right !== undefined ? { right: customMargins.right } : {}),
+        },
       }
-    : {}
+    : customMargins
+      ? { margins: customMargins }
+      : {}
   const dir = await mkdtemp(join(tmpdir(), 'docconv-'))
   renderDirs.add(dir)
   const file = join(dir, 'doc.html')
@@ -266,6 +296,31 @@ export async function readForConversion(
   }
 }
 
+/** Print rendered HTML directly through an offline, sandboxed BrowserWindow. */
+export async function printHtml(html: string, owner?: BrowserWindow | null): Promise<boolean> {
+  const dir = await mkdtemp(join(tmpdir(), 'docconv-print-'))
+  renderDirs.add(dir)
+  const file = join(dir, 'doc.html')
+  await writeFile(file, html, 'utf8')
+  const win = new BrowserWindow({
+    show: false,
+    parent: owner && !owner.isDestroyed() ? owner : undefined,
+    webPreferences: { sandbox: true, javascript: false, webSecurity: true, session: offlinePrintSession() },
+  })
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  try {
+    await win.loadFile(file)
+    return await new Promise<boolean>((resolvePrint) => {
+      win.webContents.print({ silent: false, printBackground: true }, (ok) => resolvePrint(ok))
+    })
+  } finally {
+    if (!win.isDestroyed()) win.destroy()
+    renderDirs.delete(dir)
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
 export async function runConversion(
   bytes: Buffer,
   filename: string | undefined,
@@ -281,9 +336,17 @@ export async function runConversion(
   if (source === 'pdf' && target === 'pdf' && !opts.ocr) {
     noteMisnamed(bytes, filename, source, ctx)
     const copied = await untilCanceled(mergePdfs([{ bytes, name: filename }]), ctx.signal)
-    return { parts: [{ suffix: '', bytes: copied }] }
+    const finalPdf =
+      opts.pdf?.pages || opts.pdf?.rotate
+        ? await untilCanceled(transformPdfPages(copied, { pages: opts.pdf.pages, rotate: opts.pdf.rotate }), ctx.signal)
+        : copied
+    return { parts: [{ suffix: '', bytes: finalPdf }] }
   }
-  const readCtx: ReadContext = readContextOf(ctx, opts) ?? ctx
+  const readCtx: ReadContext = {
+    ...(readContextOf(ctx, opts) ?? ctx),
+    ...(opts.password ? { password: opts.password } : {}),
+    ...(opts.pdf?.pages ? { pages: opts.pdf.pages } : {}),
+  }
   // A record source exported to a table format goes row by row, every row,
   // and never through the hub (see core/records.ts).
   if (TABLE_TARGETS.includes(target)) {

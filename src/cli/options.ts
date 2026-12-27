@@ -57,12 +57,55 @@ export function cliConvertOptions(
       ocrLanguage: req.ocrLang,
     },
   )
+  const metadata =
+    req.title || req.author || req.lang
+      ? {
+          ...(req.title ? { title: req.title } : {}),
+          ...(req.author ? { author: req.author } : {}),
+          ...(req.lang ? { language: req.lang } : {}),
+        }
+      : undefined
+  const hasPdfExtras =
+    req.margin !== undefined ||
+    req.headerTemplate !== undefined ||
+    req.footerTemplate !== undefined ||
+    req.pages !== undefined ||
+    req.rotate !== undefined
+  const pdf = hasPdfExtras
+    ? {
+        ...merged.pdf,
+        ...(req.margin !== undefined
+          ? { margins: { top: req.margin, bottom: req.margin, left: req.margin, right: req.margin } }
+          : {}),
+        ...(req.headerTemplate !== undefined ? { headerTemplate: req.headerTemplate, headerFooter: true } : {}),
+        ...(req.footerTemplate !== undefined ? { footerTemplate: req.footerTemplate, headerFooter: true } : {}),
+        ...(req.pages !== undefined ? { pages: req.pages } : {}),
+        ...(req.rotate !== undefined ? { rotate: req.rotate } : {}),
+      }
+    : merged.pdf
   return {
     kind: 'ok',
     notes,
     options: {
-      pdf: merged.pdf,
-      slides: { splitOn: req.split ?? 'auto', theme: merged.slideTheme },
+      pdf,
+      slides: {
+        splitOn: req.split ?? 'auto',
+        theme: merged.slideTheme,
+        ...(req.slideTransition ? { transition: req.slideTransition } : {}),
+        ...(req.slideAspect ? { aspect: req.slideAspect } : {}),
+      },
+      ...(req.epubSplit || req.noCover
+        ? {
+            epub: {
+              ...(req.epubSplit ? { splitOn: req.epubSplit } : {}),
+              ...(req.noCover ? { includeCover: false } : {}),
+            },
+          }
+        : {}),
+      ...(metadata ? { metadata } : {}),
+      ...(req.toc ? { toc: true, ...(req.tocDepth ? { tocDepth: req.tocDepth } : {}) } : {}),
+      ...(req.password !== undefined ? { password: req.password } : {}),
+      ...(req.table !== undefined ? { table: req.table } : {}),
       documentTheme: merged.documentTheme,
       renderedFormat: merged.renderedFormat,
       // The settings with no control on the window's screen: mergeSettings

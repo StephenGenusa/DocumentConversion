@@ -7,6 +7,7 @@ import { formatBytes, outputMeta } from '../../src/core/output-meta'
 import { reorderItems } from '../../src/renderer/src/lib/reorder'
 import { ResultView } from '../../src/renderer/src/components/ResultView'
 import { BatchResults } from '../../src/renderer/src/components/BatchResults'
+import { InputCard } from '../../src/renderer/src/components/InputCard'
 import { InputList } from '../../src/renderer/src/components/InputList'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -120,6 +121,79 @@ describe('ResultView and BatchResults polish', () => {
     expect(host.querySelectorAll('svg').length).toBeGreaterThanOrEqual(2)
     expect(host.textContent).toContain('284 KB')
     expect(host.textContent).toContain('4 pages')
+  })
+
+  it('labels the scanned-PDF OCR retry button with the active OCR language', () => {
+    const onOcrRetry = vi.fn()
+    act(() =>
+      root.render(
+        createElement(ResultView, {
+          result: { status: 'error', code: 'scanned-pdf', message: 'No text layer' },
+          ocrLanguage: 'deu',
+          onDone: vi.fn(),
+          onOcrRetry,
+        }),
+      ),
+    )
+    expect(host.textContent).toContain('Run OCR (German)')
+
+    act(() =>
+      root.render(
+        createElement(ResultView, {
+          result: { status: 'error', code: 'scanned-pdf', message: 'No text layer' },
+          onDone: vi.fn(),
+          onOcrRetry,
+        }),
+      ),
+    )
+    expect(host.textContent).toContain('Run OCR (English)')
+
+    act(() =>
+      root.render(
+        createElement(ResultView, {
+          result: { status: 'error', code: 'scanned-pdf', message: 'No text layer' },
+          ocrLanguage: 'not-a-lang',
+          onDone: vi.fn(),
+          onOcrRetry,
+        }),
+      ),
+    )
+    expect(host.textContent).toContain('Run OCR (English)')
+  })
+
+  it('labels the InputCard OCR tooltip with the selected OCR language', () => {
+    act(() =>
+      root.render(
+        createElement(InputCard, {
+          filename: 'scan.png',
+          source: 'image',
+          imageMode: 'embed',
+          ocrLanguage: 'fra',
+          onSourceChange: vi.fn(),
+          onReset: vi.fn(),
+          onImageModeChange: vi.fn(),
+          onOcrLanguageChange: vi.fn(),
+        }),
+      ),
+    )
+    const ocrBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('OCR to text'))
+    expect(ocrBtn?.getAttribute('title')).toBe('Recognize the text in the image (French)')
+
+    act(() =>
+      root.render(
+        createElement(InputCard, {
+          filename: 'scan.png',
+          source: 'image',
+          imageMode: 'embed',
+          onSourceChange: vi.fn(),
+          onReset: vi.fn(),
+          onImageModeChange: vi.fn(),
+          onOcrLanguageChange: vi.fn(),
+        }),
+      ),
+    )
+    const defaultOcrBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('OCR to text'))
+    expect(defaultOcrBtn?.getAttribute('title')).toBe('Recognize the text in the image (English)')
   })
 
   it('renders SVG icons and per-file + total sizes in BatchResults', () => {

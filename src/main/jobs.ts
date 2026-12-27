@@ -2,7 +2,7 @@ import { existsSync } from 'fs'
 import { writeFile } from 'fs/promises'
 import { join } from 'path'
 import { ConversionError, type ConversionErrorCode } from '../core/errors'
-import { uniqueName } from '../core/naming'
+import { uniqueName, formatOutputName } from '../core/naming'
 import { EXTENSIONS, type ReadContext, type SourceFormat, type TargetFormat, type WriteResult } from '../core/types'
 
 /** Per-conversion cancellation registry, keyed by renderer-generated jobId. */
@@ -133,6 +133,7 @@ export async function runBatch<T extends { filename?: string }>(
   outDir: string,
   ctx: ReadContext,
   convert: BatchConvert<T>,
+  opts?: { outPattern?: string },
 ): Promise<BatchRow[]> {
   const rows: BatchRow[] = []
   for (let i = 0; i < inputs.length; i++) {
@@ -159,7 +160,15 @@ export async function runBatch<T extends { filename?: string }>(
       let first: string | undefined
       let bytes = 0
       for (const part of out.parts) {
-        const fname = uniqueName(baseName(input.filename) + part.suffix, EXTENSIONS[target], (n) =>
+        const stem = opts?.outPattern
+          ? formatOutputName(opts.outPattern, {
+              name: baseName(input.filename),
+              ext: `${part.suffix}${EXTENSIONS[target]}`,
+              target,
+              index: i + 1,
+            }).replace(new RegExp(`${EXTENSIONS[target].replace('.', '\\.')}$`, 'i'), '')
+          : baseName(input.filename) + part.suffix
+        const fname = uniqueName(stem, EXTENSIONS[target], (n) =>
           existsSync(join(outDir, n)),
         )
         const path = join(outDir, fname)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Intake } from '../lib/intake-types'
+import type { RecentFileEntry } from '../../../preload/types'
 import { SAMPLES } from '../../../core/samples'
 import { inputFormatHint } from '../../../core/input-formats'
 import { IconClipboard, IconDropHero, IconFolderOpen, IconGlobe } from './editor-icons'
@@ -11,11 +12,17 @@ export function DropZone({
   notice,
   busy,
   onOpenSettings,
+  recentFiles = [],
+  onOpenRecent,
+  onClearRecent,
 }: {
   intake: Intake
   notice: string | null
   busy?: boolean
   onOpenSettings?: () => void
+  recentFiles?: RecentFileEntry[]
+  onOpenRecent?: (path: string) => void
+  onClearRecent?: () => void
 }): React.JSX.Element {
   const [hover, setHover] = useState(false)
   const [urlField, setUrlField] = useState<string | null>(null)
@@ -95,13 +102,40 @@ export function DropZone({
         </form>
       )}
       <details className="dropzone__formats">
-        <summary>31 input formats · 12 outputs · offline OCR, diagrams &amp; math</summary>
+        <summary>31 input formats · 15 outputs · offline OCR, diagrams &amp; math</summary>
         {/* Built from the detector's own extension table: see src/core/input-formats.ts. */}
         <p className="dropzone__hint">{inputFormatHint()}</p>
         <p className="dropzone__hint">
-          Converts to PDF, Word, Markdown, HTML, plain text, EPUB, Kindle and reveal.js slides — or extracts tables to CSV, JSON and Excel.
+          Converts to PDF, Word, ODT, Markdown, HTML, plain text, EPUB, Kindle, reveal.js slides, PNG and JPG — or extracts tables to CSV, JSON and Excel.
         </p>
       </details>
+      {recentFiles.length > 0 && onOpenRecent && (
+        <div className="dropzone__recent">
+          <div className="dropzone__recent-head">
+            <span>Recent files</span>
+            {onClearRecent && (
+              <button type="button" className="link-button" onClick={onClearRecent}>
+                Clear
+              </button>
+            )}
+          </div>
+          <ul className="dropzone__recent-list">
+            {recentFiles.slice(0, 6).map((file) => (
+              <li key={file.path}>
+                <button
+                  type="button"
+                  className="link-button"
+                  title={file.path}
+                  disabled={busy}
+                  onClick={() => onOpenRecent(file.path)}
+                >
+                  {file.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {/*
         The menu bar is hidden until Alt on Windows and Linux, so the About and
         Sample Documents items of Help and File → Settings would go unfound

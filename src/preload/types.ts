@@ -14,7 +14,33 @@ export type RenderedFormat = 'svg' | 'png'
 export interface SlideOptions {
   splitOn?: 'auto' | 'hr' | 'h1' | 'h2'
   theme?: SlideTheme
+  transition?: 'none' | 'fade' | 'slide' | 'convex' | 'concave' | 'zoom'
+  aspect?: '4:3' | '16:9'
 }
+
+export interface EpubExportOptions {
+  splitOn?: 'auto' | 'hr' | 'h1' | 'h2'
+  includeCover?: boolean
+}
+
+export interface DocumentMetadata {
+  title?: string
+  author?: string
+  language?: string
+  subject?: string
+  date?: string
+}
+
+export interface RecentFileEntry {
+  path: string
+  name: string
+  openedAt: number
+}
+
+export type PreviewResult =
+  | { kind: 'pages'; pages: string[]; totalPages: number; notes?: string[] }
+  | { kind: 'html'; data: string; notes?: string[] }
+  | { kind: 'text'; data: string; notes?: string[] }
 
 export type TargetFormat =
   | 'txt'
@@ -26,6 +52,9 @@ export type TargetFormat =
   | 'revealjs'
   | 'azw3'
   | 'azw4'
+  | 'odt'
+  | 'png'
+  | 'jpg'
   | 'csv'
   | 'json'
   | 'xlsx'
@@ -38,7 +67,7 @@ export type TargetFormat =
  * divergence is named rather than left implicit, and adding an output-only
  * format now fails to compile until it is listed here.
  */
-export type OutputOnlyFormat = 'revealjs' | 'azw3' | 'azw4'
+export type OutputOnlyFormat = 'revealjs' | 'azw3' | 'azw4' | 'png' | 'jpg'
 
 export type SourceFormat =
   | Exclude<TargetFormat, OutputOnlyFormat>
@@ -108,6 +137,11 @@ export interface PdfOptions {
   /** Automatic ('auto', the default: the page chosen from the document), Landscape (true) or Portrait (false). */
   landscape?: 'auto' | boolean
   headerFooter?: boolean
+  margins?: { top?: number; bottom?: number; left?: number; right?: number }
+  headerTemplate?: string
+  footerTemplate?: string
+  pages?: string
+  rotate?: 0 | 90 | 180 | 270
 }
 
 export interface LoadedInput {
@@ -221,6 +255,13 @@ export interface Api {
     target: TargetFormat
     pdf?: PdfOptions
     slides?: SlideOptions
+    epub?: EpubExportOptions
+    metadata?: DocumentMetadata
+    toc?: boolean
+    tocDepth?: number
+    customCss?: string
+    password?: string
+    table?: number
     documentTheme?: DocumentTheme
     renderedFormat?: RenderedFormat
     ocr?: boolean
@@ -233,6 +274,13 @@ export interface Api {
     target: TargetFormat
     pdf?: PdfOptions
     slides?: SlideOptions
+    epub?: EpubExportOptions
+    metadata?: DocumentMetadata
+    toc?: boolean
+    tocDepth?: number
+    customCss?: string
+    password?: string
+    outPattern?: string
     documentTheme?: DocumentTheme
     renderedFormat?: RenderedFormat
     jobId?: string
@@ -243,11 +291,62 @@ export interface Api {
     target: TargetFormat
     pdf?: PdfOptions
     slides?: SlideOptions
+    epub?: EpubExportOptions
+    metadata?: DocumentMetadata
+    toc?: boolean
+    tocDepth?: number
+    customCss?: string
+    password?: string
     documentTheme?: DocumentTheme
     renderedFormat?: RenderedFormat
     headings?: boolean
     jobId?: string
   }): Promise<SaveResult>
+  previewOutput(req: {
+    base64: string
+    handle?: string
+    filename?: string
+    source: SourceFormat
+    target: TargetFormat
+    pdf?: PdfOptions
+    slides?: SlideOptions
+    epub?: EpubExportOptions
+    metadata?: DocumentMetadata
+    toc?: boolean
+    tocDepth?: number
+    customCss?: string
+    password?: string
+    documentTheme?: DocumentTheme
+    renderedFormat?: RenderedFormat
+    ocr?: boolean
+    ocrLanguage?: string
+    read?: ReadOptions
+    jobId?: string
+  }): Promise<{ ok: true; preview: PreviewResult } | { ok: false; code: string; message: string }>
+  printOutput(req: {
+    base64: string
+    handle?: string
+    filename?: string
+    source: SourceFormat
+    pdf?: PdfOptions
+    metadata?: DocumentMetadata
+    toc?: boolean
+    tocDepth?: number
+    customCss?: string
+    password?: string
+    documentTheme?: DocumentTheme
+    renderedFormat?: RenderedFormat
+    ocr?: boolean
+    ocrLanguage?: string
+    read?: ReadOptions
+  }): Promise<{ ok: boolean; message?: string }>
+  pickCssFile(): Promise<{ path: string; css: string } | null>
+  pickImageFile(): Promise<{ dataUrl: string; alt: string } | null>
+  listRecent(): Promise<RecentFileEntry[]>
+  clearRecent(): Promise<void>
+  openRecent(path: string): Promise<LoadedInput[] | null>
+  countTables(req: { base64: string; handle?: string; filename?: string; source: SourceFormat; read?: ReadOptions }): Promise<number>
+  onPrintRequest(cb: () => void): () => void
   cancel(jobId: string): Promise<void>
   onProgress(cb: (p: ProgressEvent) => void): () => void
   /** `jobId` gives a paste with web images progress and Skip (via `cancel`). */
@@ -299,9 +398,18 @@ export interface Api {
     target: TargetFormat
     pdf?: PdfOptions
     slides?: SlideOptions
+    epub?: EpubExportOptions
+    metadata?: DocumentMetadata
+    toc?: boolean
+    tocDepth?: number
+    customCss?: string
+    password?: string
+    table?: number
     documentTheme?: DocumentTheme
     renderedFormat?: RenderedFormat
     ocr?: boolean
+    ocrLanguage?: string
+    read?: ReadOptions
     jobId?: string
   }): Promise<SaveResult>
   reveal(path: string): Promise<void>

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import JSZip from 'jszip'
 import { writeEpub } from '../../src/core/writers/epub'
 import { readEpub } from '../../src/core/readers/epub'
+import { readCode } from '../../src/core/readers/code'
 
 const PNG_B64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -73,7 +74,23 @@ describe('writeEpub container structure', () => {
     const opf = await text(zip, opfPath)
     expect(opf).toContain('<dc:title>Framing Protocol</dc:title>')
     expect(opf).toMatch(/<dc:identifier[^>]*>\S+<\/dc:identifier>/)
-    expect(opf).toContain('<dc:language>')
+    expect(opf).toContain('<dc:language>en</dc:language>')
+  })
+
+  it('never writes a source-code language into dc:language', async () => {
+    for (const [filename, sample] of [
+      ['script.py', 'def f():\n    return 1\n'],
+      ['app.ts', 'export const x: number = 1\n'],
+      ['tool.pl', 'print "hi\\n";\n'],
+      ['notes.txt', 'hello\n'],
+    ] as const) {
+      const codeDoc = await readCode({ bytes: Buffer.from(sample, 'utf8'), filename })
+      const zip = await open(await writeEpub(codeDoc))
+      const opf = await text(zip, 'OEBPS/content.opf')
+      expect(opf, filename).toContain('<dc:language>en</dc:language>')
+    }
+    const direct = await open(await writeEpub({ html: '<p>x</p>', title: 'Code', language: 'python' }))
+    expect(await text(direct, 'OEBPS/content.opf')).toContain('<dc:language>en</dc:language>')
   })
 })
 

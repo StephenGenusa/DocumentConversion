@@ -111,6 +111,34 @@ ${EREADER_NIGHT_TOKEN_COLORS.map(
 `
 
 const COLOR_OF = new Map(TOKEN_COLORS.flatMap(([scopes, color]) => scopes.map((s) => [s, color] as const)))
+const EREADER_COLOR_OF = new Map(EREADER_TOKEN_COLORS.flatMap(([scopes, color]) => scopes.map((s) => [s, color] as const)))
+const ITALIC_SCOPES = new Set(['comment', 'quote'])
+const BOLD_SCOPES = new Set(['section', 'name'])
+const EREADER_BOLD_SCOPES = new Set(['keyword', 'selector-tag', 'section', 'name'])
+
+/**
+ * Rewrite `<span class="hljs-...">` spans to inline `style="..."` attributes
+ * using the palette colors so clipboard targets like Word and Outlook keep
+ * syntax highlighting when they strip `<style>` blocks on paste.
+ */
+export function inlineHighlightStyles(html: string, palette: 'screen' | 'ereader' = 'screen'): string {
+  const colors = palette === 'ereader' ? EREADER_COLOR_OF : COLOR_OF
+  const boldScopes = palette === 'ereader' ? EREADER_BOLD_SCOPES : BOLD_SCOPES
+  return html.replace(/<span class="([^"]*hljs-[^"]*)">/g, (_match, cls: string) => {
+    const scopes = [...cls.matchAll(/\bhljs-([\w-]+)/g)].map((m) => m[1])
+    const styles: string[] = []
+    for (const s of scopes) {
+      const c = colors.get(s)
+      if (c) {
+        styles.push(`color: ${c}`)
+        break
+      }
+    }
+    if (scopes.some((s) => ITALIC_SCOPES.has(s))) styles.push('font-style: italic')
+    if (scopes.some((s) => boldScopes.has(s))) styles.push(`font-weight: ${palette === 'ereader' ? 'bold' : '600'}`)
+    return styles.length > 0 ? `<span style="${styles.join('; ')}">` : '<span>'
+  })
+}
 
 /**
  * Highlighted code (highlight.js's HTML, perhaps with the author's markup

@@ -31,6 +31,8 @@ import { drawBlocks } from './draw-blocks'
 import { rasterizeSvgImages, sanitizeSvgImages } from './svg-images'
 import { targetPictures } from './pictures'
 import { drawingAsText } from './drawing-text'
+import { applyMetadata } from './metadata'
+import { insertToc } from './toc'
 import type { GuardedFetchDeps } from './net/guarded-fetch'
 import type { FontFiles } from './metafile'
 
@@ -165,6 +167,9 @@ export function createConverter(render: RenderHtmlToPdf, deps: ConverterDeps = {
       const notesFree = SLIDE_TARGETS.includes(target) ? hub.html : stripSpeakerNotes(hub.html)
       // An EMF or WMF on its own, as text: its labels in reading order (drawing-text.ts).
       const labeled = drawingAsText(notesFree, target, deps.fontFiles)
+      // Optional auto-generated Table of Contents for document targets.
+      const TOC_TARGETS: ReadonlySet<TargetFormat> = new Set(['pdf', 'html', 'docx', 'epub', 'azw3', 'azw4', 'odt', 'md'])
+      const withToc = opts?.toc && TOC_TARGETS.has(target) ? insertToc(labeled, { maxDepth: opts.tocDepth }) : labeled
       // Diagrams drawn last, on the html the writer is about to get, so a
       // merged document is drawn once and nothing drawn reaches the hub.
       const drawCtx = {
@@ -177,14 +182,15 @@ export function createConverter(render: RenderHtmlToPdf, deps: ConverterDeps = {
         onAdvice: ctx?.onAdvice,
         onProgress: ctx?.onProgress,
       }
-      const drawn = await drawBlocks(labeled, target, drawCtx)
+      const drawn = await drawBlocks(withToc, target, drawCtx)
       // PNG copies of the document's SVG images for Word and Kindle (spec
       // D10), and for HTML that is to be pasted (FOR_PASTING).
       const rasterized = await rasterizeSvgImages(drawn, target, drawCtx)
       // Pictures the target cannot hold (a TIFF in a PDF, a WebP in a Kindle
       // book), converted, once, for every writer (pictures.ts).
       const html = await targetPictures(rasterized, target, drawCtx)
-      return await writers[target](html === hub.html ? hub : { ...hub, html }, opts)
+      const finalDoc = applyMetadata(html === hub.html ? hub : { ...hub, html }, opts?.metadata)
+      return await writers[target](finalDoc, opts)
     } catch (err) {
       if (err instanceof ConversionError) throw err
       throw new ConversionError('write-failed', `Could not write ${target}: ${(err as Error).message}`)

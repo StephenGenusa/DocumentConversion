@@ -1,8 +1,9 @@
-import hljs, { EREADER_HLJS_CSS, HLJS_CSS } from './hljs'
+import hljs, { EREADER_HLJS_CSS, HLJS_CSS, inlineHighlightStyles } from './hljs'
 import { highlightMarkup } from './code-markup'
 import { footnotesForOutput } from './footnotes'
 import { headingAnchorsForOutput } from './heading-anchors'
 import { documentThemeCss, type DocumentTheme } from './themes'
+import { safeDocLang } from './metadata'
 import type { HubDocument, TargetFormat } from './types'
 
 export interface ShellOptions {
@@ -16,8 +17,12 @@ export interface ShellOptions {
   codePalette?: 'screen' | 'ereader'
   /** Code colored by language (pdf and html): on unless false (ConvertOptions.codeColor). */
   codeColor?: boolean
+  /** Inline hljs colors on token spans instead of relying on `<style>` classes (used for clipboard HTML). */
+  inlineCodeStyles?: boolean
   /** Visual document theme preset (pdf and html). */
   theme?: DocumentTheme
+  /** User-supplied CSS appended after the built-in/theme stylesheet. */
+  customCss?: string
   /** The document is pictures alone, one a page (lone-picture.ts), each printed filling its page: the PDF writer says. */
   fillPage?: boolean
   /**
@@ -349,17 +354,27 @@ export function renderDocumentShell(doc: HubDocument, opts?: ShellOptions): stri
     body = headingAnchorsForOutput(body)
     const highlighted = opts.codeColor === false ? { html: body, any: false } : highlightCodeBlocks(body)
     if (highlighted.any) {
-      body = highlighted.html
-      css += opts.codePalette === 'ereader' ? EREADER_HLJS_CSS : HLJS_CSS
+      if (opts.inlineCodeStyles) {
+        body = inlineHighlightStyles(highlighted.html, opts.codePalette)
+      } else {
+        body = highlighted.html
+        css += opts.codePalette === 'ereader' ? EREADER_HLJS_CSS : HLJS_CSS
+      }
     }
   }
+  if (opts?.customCss?.trim()) css += `\n/* Custom CSS */\n${opts.customCss}\n`
+  const lang = safeDocLang(doc.docLanguage)
+  const metaTags: string[] = []
+  if (doc.author?.trim()) metaTags.push(`<meta name="author" content="${escapeHtml(doc.author.trim()).replace(/"/g, '&quot;')}">`)
+  if (doc.subject?.trim()) metaTags.push(`<meta name="description" content="${escapeHtml(doc.subject.trim()).replace(/"/g, '&quot;')}">`)
+  if (doc.date?.trim()) metaTags.push(`<meta name="date" content="${escapeHtml(doc.date.trim()).replace(/"/g, '&quot;')}">`)
   return `<!doctype html>
-<html lang="en">
+<html lang="${escapeHtml(lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<style>${css}</style>
+${metaTags.length > 0 ? `${metaTags.join('\n')}\n` : ''}<style>${css}</style>
 </head>
 <body>
 ${body}

@@ -2,7 +2,7 @@ import { app, shell, BrowserWindow, ipcMain, dialog, clipboard, session } from '
 import type { OpenDialogOptions, OpenDialogReturnValue, SaveDialogOptions, SaveDialogReturnValue, WebContents } from 'electron'
 import { createDialogGate } from './dialogs'
 import { join, dirname, isAbsolute, basename } from 'path'
-import { writeFile, readFile, stat } from 'fs/promises'
+import { writeFile, readFile, stat, readdir } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { detect } from '../core/detect'
@@ -16,13 +16,23 @@ import { createJob, cancelJob, finishJob, runBatch, throwIfCanceled, type BatchR
 import {
   blockHostedFileUrls,
   clipboardFlavors,
+  converter,
   mergeToTarget,
+  printHtml,
   readForConversion,
   pictureContext,
   renderHost,
   runConversion,
   sqliteHost,
 } from './conversion'
+import { createRecentStore, type RecentStore } from './recent-files'
+import { pictureType } from '../core/pictures'
+import { renderDocumentShell } from '../core/shell'
+import { tableGrid } from '../core/table-grid'
+import { insertToc } from '../core/toc'
+import { applyMetadata } from '../core/metadata'
+import { rasterizePdfPreview } from '../core/writers/raster'
+import { buildStaticSlidesPreview } from '../core/writers/revealjs'
 import { runCli } from './cli-run'
 import { folderOf, inputBytes, readHandle, registerPath, stampOf } from './file-handles'
 import { createOpenQueue, pathsFromArgs } from './launch-files'
@@ -120,6 +130,9 @@ const FILTERS: Record<TargetFormat, { name: string; extensions: string[] }> = {
   revealjs: { name: 'Slides (HTML)', extensions: ['html'] },
   azw3: { name: 'Kindle e-book (AZW3)', extensions: ['azw3'] },
   azw4: { name: 'Kindle print replica (AZW4)', extensions: ['azw4'] },
+  odt: { name: 'OpenDocument text', extensions: ['odt'] },
+  png: { name: 'PNG image', extensions: ['png'] },
+  jpg: { name: 'JPEG image', extensions: ['jpg', 'jpeg'] },
   csv: { name: 'CSV', extensions: ['csv'] },
   json: { name: 'JSON', extensions: ['json'] },
   xlsx: { name: 'Excel workbook', extensions: ['xlsx'] },
@@ -366,7 +379,37 @@ async function loadBytes(bytes: Buffer, filename: string, sourceDir?: string, pa
   return loaded
 }
 
+let recentStore: RecentStore | null = null
+
+async function walkFolder(dir: string, cap = 100): Promise<string[]> {
+  const out: string[] = []
+  const visit = async (current: string): Promise<void> => {
+    if (out.length >= cap) return
+    const entries = await readdir(current, { withFileTypes: true })
+    for (const entry of entries) {
+      if (out.length >= cap) break
+      if (entry.name.startsWith('.') || entry.name === 'Thumbs.db' || entry.name === 'node_modules') continue
+      const full = join(current, entry.name)
+      if (entry.isDirectory()) await visit(full)
+      else if (entry.isFile()) out.push(full)
+    }
+  }
+  await visit(dir)
+  return out
+}
+
 async function loadPath(path: string): Promise<LoadedFile[]> {
+  const info = await stat(path)
+  if (info.isDirectory()) {
+    const files = await walkFolder(path)
+    const out: LoadedFile[] = []
+    for (const f of files) {
+      const bytes = await readFile(f)
+      out.push(...(await loadBytes(bytes, basename(f), dirname(f), f)))
+    }
+    return out
+  }
+  recentStore?.add(path)
   const bytes = await readFile(path)
   return loadBytes(bytes, path.split(/[\\/]/).pop() ?? path, dirname(path), path)
 }
@@ -648,6 +691,13 @@ function registerIpc(settings: SettingsStore): void {
         target,
         pdf,
         slides,
+        epub,
+        metadata,
+        toc,
+        tocDepth,
+        customCss,
+        password,
+        table,
         documentTheme,
         renderedFormat,
         ocr,
@@ -662,6 +712,13 @@ function registerIpc(settings: SettingsStore): void {
         target: TargetFormat
         pdf?: unknown
         slides?: unknown
+        epub?: unknown
+        metadata?: unknown
+        toc?: unknown
+        tocDepth?: unknown
+        customCss?: unknown
+        password?: unknown
+        table?: unknown
         documentTheme?: unknown
         renderedFormat?: unknown
         ocr?: unknown
@@ -698,7 +755,22 @@ function registerIpc(settings: SettingsStore): void {
       }
       try {
         // The settings as they are now; a change during the job is for the next one.
-        const opts = conversionOptions(settings.get(), { pdf, slides, documentTheme, renderedFormat, ocr, ocrLanguage, read })
+        const opts = conversionOptions(settings.get(), {
+          pdf,
+          slides,
+          epub,
+          metadata,
+          toc,
+          tocDepth,
+          customCss,
+          password,
+          table,
+          documentTheme,
+          renderedFormat,
+          ocr,
+          ocrLanguage,
+          read,
+        })
         const bytes = await inputBytes({ base64, handle })
         ctx.sourceDir = folderOf(handle)
         if (target === 'html') {
@@ -708,12 +780,16 @@ function registerIpc(settings: SettingsStore): void {
           clipboard.write(flavors)
           return { status: 'copied' as const, ...(notes.length ? { notes } : {}) }
         }
-        // csv with multiple tables: the clipboard carries table 1 of N.
+        // csv with multiple tables: the clipboard carries table N (default 1 of N).
         const out = await runConversion(bytes, filename, source, target, opts, ctx)
         // The write above resolved, but the user may have canceled during it;
         // the clipboard is the side effect they were canceling.
         throwIfCanceled(ctx.signal)
-        clipboard.writeText(out.parts[0].bytes.toString('utf8'))
+        const picked =
+          opts.table && (target === 'csv' || target === 'json')
+            ? out.parts[opts.table - 1] ?? out.parts[0]
+            : out.parts[0]
+        clipboard.writeText(picked.bytes.toString('utf8'))
         return { status: 'copied' as const, totalParts: out.parts.length, ...(notes.length ? { notes } : {}) }
       } catch (err) {
         const code = err instanceof ConversionError ? err.code : 'unexpected'
@@ -736,6 +812,13 @@ function registerIpc(settings: SettingsStore): void {
         target,
         pdf,
         slides,
+        epub,
+        metadata,
+        toc,
+        tocDepth,
+        customCss,
+        password,
+        table,
         documentTheme,
         renderedFormat,
         ocr,
@@ -751,6 +834,13 @@ function registerIpc(settings: SettingsStore): void {
         target: TargetFormat
         pdf?: unknown
         slides?: unknown
+        epub?: unknown
+        metadata?: unknown
+        toc?: unknown
+        tocDepth?: unknown
+        customCss?: unknown
+        password?: unknown
+        table?: unknown
         documentTheme?: unknown
         renderedFormat?: unknown
         ocr?: unknown
@@ -779,21 +869,42 @@ function registerIpc(settings: SettingsStore): void {
           : {}),
       }
       try {
-        const opts = conversionOptions(settings.get(), { pdf, slides, documentTheme, renderedFormat, ocr, ocrLanguage, read })
+        const opts = conversionOptions(settings.get(), {
+          pdf,
+          slides,
+          epub,
+          metadata,
+          toc,
+          tocDepth,
+          customCss,
+          password,
+          table,
+          documentTheme,
+          renderedFormat,
+          ocr,
+          ocrLanguage,
+          read,
+        })
         const bytes = await inputBytes({ base64, handle })
         ctx.sourceDir = folderOf(handle)
         const out = await runConversion(bytes, filename, source, target, opts, ctx)
+        const selectedParts =
+          opts.table && (target === 'csv' || target === 'json')
+            ? out.parts[opts.table - 1]
+              ? [{ suffix: '', bytes: out.parts[opts.table - 1].bytes }]
+              : out.parts
+            : out.parts
         const defaultPath = defaultSavePath(sourceDir, baseName(filename) + EXTENSIONS[target])
         const filePath = await pickSavePath(e.sender, defaultPath, [FILTERS[target]])
         if (!filePath) return { status: 'canceled' as const }
         rememberSaveDir(filePath)
         const ext = filePath.match(/\.[^.\\/]+$/)?.[0] ?? ''
         const stem = ext ? filePath.slice(0, -ext.length) : filePath
-        const targets = out.parts.map((part) => (part.suffix ? `${stem}${part.suffix}${ext}` : filePath))
+        const targets = selectedParts.map((part) => (part.suffix ? `${stem}${part.suffix}${ext}` : filePath))
         // Every file this save would write, checked before the first is.
         for (const p of targets) await refuseOriginal(p)
         const paths: string[] = []
-        for (const [i, part] of out.parts.entries()) {
+        for (const [i, part] of selectedParts.entries()) {
           // A multi-table csv/json writes N files; a cancel that lands mid-loop
           // used to write the rest anyway.
           throwIfCanceled(ctx.signal)
@@ -805,7 +916,7 @@ function registerIpc(settings: SettingsStore): void {
           status: 'saved' as const,
           path: paths[0],
           paths,
-          ...outputMeta(target, out.parts),
+          ...outputMeta(target, selectedParts),
           advice,
           ...(notes.length ? { notes } : {}),
         }
@@ -827,12 +938,34 @@ function registerIpc(settings: SettingsStore): void {
         target,
         pdf,
         slides,
+        epub,
+        metadata,
+        toc,
+        tocDepth,
+        customCss,
+        password,
+        outPattern,
         documentTheme,
         renderedFormat,
         jobId,
         outDir: givenOutDir,
-      }: { items: BatchItemPayload[]; target: TargetFormat; pdf?: unknown
-        slides?: unknown; documentTheme?: unknown; renderedFormat?: unknown; jobId?: string; outDir?: string },
+      }: {
+        items: BatchItemPayload[]
+        target: TargetFormat
+        pdf?: unknown
+        slides?: unknown
+        epub?: unknown
+        metadata?: unknown
+        toc?: unknown
+        tocDepth?: unknown
+        customCss?: unknown
+        password?: unknown
+        outPattern?: unknown
+        documentTheme?: unknown
+        renderedFormat?: unknown
+        jobId?: string
+        outDir?: string
+      },
     ) => {
       // One copy of the settings for the whole batch, taken before the folder
       // is picked: every row runs with the settings the job started with.
@@ -850,19 +983,40 @@ function registerIpc(settings: SettingsStore): void {
       const onProgress = (stage: string, percent?: number): void => {
         if (jobId && !e.sender.isDestroyed()) e.sender.send('app:progress', { jobId, stage, percent })
       }
+      const pattern = typeof outPattern === 'string' && outPattern.trim() ? outPattern.trim() : undefined
       let rows: BatchRow[]
       try {
         // Read inside the loop: a file that has gone costs its own row, with a
         // message naming it, and the rest of the batch carries on.
-        rows = await runBatch(items, target, outDir, { signal, onProgress }, async (item, ctx) =>
-          runConversion(
-            await inputBytes(item),
-            item.filename,
-            item.source,
-            target,
-            conversionOptions(snapshot, { pdf, slides, documentTheme, renderedFormat, ocr: item.ocr, ocrLanguage: item.ocrLanguage, read: item.read }),
-            { ...ctx, sourceDir: folderOf(item.handle) },
-          ),
+        rows = await runBatch(
+          items,
+          target,
+          outDir,
+          { signal, onProgress },
+          async (item, ctx) =>
+            runConversion(
+              await inputBytes(item),
+              item.filename,
+              item.source,
+              target,
+              conversionOptions(snapshot, {
+                pdf,
+                slides,
+                epub,
+                metadata,
+                toc,
+                tocDepth,
+                customCss,
+                password,
+                documentTheme,
+                renderedFormat,
+                ocr: item.ocr,
+                ocrLanguage: item.ocrLanguage,
+                read: item.read,
+              }),
+              { ...ctx, sourceDir: folderOf(item.handle) },
+            ),
+          { outPattern: pattern },
         )
       } finally {
         if (jobId) finishJob(jobId)
@@ -978,6 +1132,200 @@ function registerIpc(settings: SettingsStore): void {
   ipcMain.handle('app:open-path', async (_e, { path }: { path: string }) => {
     await shell.openPath(path)
   })
+
+  ipcMain.handle('app:list-recent', () => recentStore?.list() ?? [])
+  ipcMain.handle('app:clear-recent', () => {
+    recentStore?.clear()
+  })
+  ipcMain.handle('app:open-recent', async (_e, { path }: { path: string }) => {
+    try {
+      return await loadPath(path)
+    } catch {
+      return null
+    }
+  })
+
+  ipcMain.handle('app:pick-css-file', async (e) => {
+    const pick = await openDialog(e.sender, {
+      properties: ['openFile'],
+      filters: [{ name: 'CSS stylesheet', extensions: ['css'] }],
+    })
+    if (pick.canceled || !pick.filePaths[0]) return null
+    const css = await readFile(pick.filePaths[0], 'utf8')
+    return { path: pick.filePaths[0], css }
+  })
+
+  ipcMain.handle('app:pick-image-file', async (e) => {
+    const pick = await openDialog(e.sender, {
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] }],
+    })
+    if (pick.canceled || !pick.filePaths[0]) return null
+    const filePath = pick.filePaths[0]
+    const bytes = await readFile(filePath)
+    const mime = pictureType(bytes) ?? (filePath.toLowerCase().endsWith('.svg') ? 'image/svg+xml' : undefined)
+    if (!mime) return null
+    return {
+      dataUrl: `data:${mime};base64,${bytes.toString('base64')}`,
+      alt: baseName(filePath),
+    }
+  })
+
+  ipcMain.handle(
+    'app:count-tables',
+    async (_e, req: { base64: string; handle?: string; filename?: string; source: SourceFormat; read?: unknown }) => {
+      try {
+        const bytes = await inputBytes({ base64: req.base64, handle: req.handle })
+        const opts = conversionOptions(settings.get(), { read: req.read })
+        const rows = await converter.readRows({ bytes, filename: req.filename }, req.source, { ...opts.read })
+        if (rows) return rows.length
+        const hub = await converter.read({ bytes, filename: req.filename }, req.source, { ...opts.read })
+        return tableGrid(hub.html).length
+      } catch {
+        return 0
+      }
+    },
+  )
+
+  ipcMain.handle(
+    'app:preview-output',
+    async (
+      e,
+      req: {
+        base64: string
+        handle?: string
+        filename?: string
+        source: SourceFormat
+        target: TargetFormat
+        pdf?: unknown
+        slides?: unknown
+        epub?: unknown
+        metadata?: unknown
+        toc?: unknown
+        tocDepth?: unknown
+        customCss?: unknown
+        password?: unknown
+        documentTheme?: unknown
+        renderedFormat?: unknown
+        ocr?: unknown
+        ocrLanguage?: unknown
+        read?: unknown
+        jobId?: string
+      },
+    ) => {
+      const notes: string[] = []
+      const ctx: ReadContext = {
+        onAdvice: (_kind, message) => {
+          if (!notes.includes(message)) notes.push(message)
+        },
+        ...(req.jobId
+          ? {
+              signal: createJob(req.jobId),
+              onProgress: (stage: string, percent?: number) => {
+                if (!e.sender.isDestroyed()) e.sender.send('app:progress', { jobId: req.jobId, stage, percent })
+              },
+            }
+          : {}),
+      }
+      try {
+        const opts = conversionOptions(settings.get(), req)
+        const bytes = await inputBytes({ base64: req.base64, handle: req.handle })
+        ctx.sourceDir = folderOf(req.handle)
+        if (req.target === 'epub') {
+          const hub = await readForConversion(bytes, req.filename, req.source, opts.ocr === true, ctx, opts.ocrLanguage)
+          const withToc = opts.toc ? insertToc(hub.html, { maxDepth: opts.tocDepth }) : hub.html
+          const finalDoc = applyMetadata({ ...hub, html: withToc }, opts.metadata)
+          const html = renderDocumentShell(finalDoc, {
+            target: 'html',
+            theme: opts.documentTheme,
+            codeColor: opts.codeColor,
+            customCss: opts.customCss,
+          })
+          return {
+            ok: true as const,
+            preview: { kind: 'html' as const, data: html, ...(notes.length ? { notes } : {}) },
+          }
+        }
+        const out = await runConversion(bytes, req.filename, req.source, req.target, opts, ctx)
+        if (req.target === 'pdf' || req.target === 'azw4') {
+          const rendered = await rasterizePdfPreview(out.parts[0].bytes, { maxPages: 20, scale: 1.5 })
+          return {
+            ok: true as const,
+            preview: {
+              kind: 'pages' as const,
+              pages: rendered.pages,
+              totalPages: rendered.totalPages,
+              ...(notes.length ? { notes } : {}),
+            },
+          }
+        }
+        if (req.target === 'revealjs') {
+          const html = buildStaticSlidesPreview(out.parts[0].bytes.toString('utf8'), { aspect: opts.slides?.aspect })
+          return {
+            ok: true as const,
+            preview: { kind: 'html' as const, data: html, ...(notes.length ? { notes } : {}) },
+          }
+        }
+        if (req.target === 'html') {
+          return {
+            ok: true as const,
+            preview: { kind: 'html' as const, data: out.parts[0].bytes.toString('utf8'), ...(notes.length ? { notes } : {}) },
+          }
+        }
+        return {
+          ok: true as const,
+          preview: { kind: 'text' as const, data: out.parts[0].bytes.toString('utf8'), ...(notes.length ? { notes } : {}) },
+        }
+      } catch (err) {
+        const code = err instanceof ConversionError ? err.code : 'unexpected'
+        return { ok: false as const, code, message: (err as Error).message }
+      } finally {
+        if (req.jobId) finishJob(req.jobId)
+      }
+    },
+  )
+
+  ipcMain.handle(
+    'app:print-output',
+    async (
+      e,
+      req: {
+        base64: string
+        handle?: string
+        filename?: string
+        source: SourceFormat
+        pdf?: unknown
+        metadata?: unknown
+        toc?: unknown
+        tocDepth?: unknown
+        customCss?: unknown
+        password?: unknown
+        documentTheme?: unknown
+        renderedFormat?: unknown
+        ocr?: unknown
+        ocrLanguage?: unknown
+        read?: unknown
+      },
+    ) => {
+      try {
+        const opts = conversionOptions(settings.get(), req)
+        const bytes = await inputBytes({ base64: req.base64, handle: req.handle })
+        const hub = await readForConversion(bytes, req.filename, req.source, opts.ocr === true, { sourceDir: folderOf(req.handle), password: opts.password }, opts.ocrLanguage)
+        const withToc = opts.toc ? insertToc(hub.html, { maxDepth: opts.tocDepth }) : hub.html
+        const finalDoc = applyMetadata({ ...hub, html: withToc }, opts.metadata)
+        const html = renderDocumentShell(finalDoc, {
+          target: 'pdf',
+          theme: opts.documentTheme,
+          codeColor: opts.codeColor,
+          customCss: opts.customCss,
+        })
+        const ok = await printHtml(html, BrowserWindow.fromWebContents(e.sender) ?? mainWindow)
+        return { ok }
+      } catch (err) {
+        return { ok: false, message: (err as Error).message }
+      }
+    },
+  )
 }
 
 app.whenReady().then(() => {
@@ -1002,8 +1350,16 @@ app.whenReady().then(() => {
       regionOf(app.getLocaleCountryCode(), [app.getSystemLocale(), ...app.getPreferredSystemLanguages()]),
     ocrInstalled: (code) => installedCodes().some((c) => c.code === code),
   })
+  recentStore = createRecentStore(join(app.getPath('userData'), 'recent.json'))
   registerIpc(settings)
-  installAppMenu({ openAbout: () => void openAboutWindow(), openSettings: openSettingsDialog, openSample: (id) => void openSample(id) })
+  installAppMenu({
+    openAbout: () => void openAboutWindow(),
+    openSettings: openSettingsDialog,
+    openSample: (id) => void openSample(id),
+    printCurrent: () => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('app:print-request')
+    },
+  })
   createWindow()
   integrateAppImage({
     appImage: process.env.APPIMAGE,

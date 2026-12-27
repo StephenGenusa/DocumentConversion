@@ -4,6 +4,7 @@ import { buildPalmDb } from './palmdb'
 import { buildCncx, buildFdst, buildIndex, type IndexEntry } from './kf8-index'
 import { EXTH, buildRecord0, exthString, exthUint, splitTextRecords, TEXT_RECORD_SIZE, type ExthRecord } from './mobi-header'
 import { kindleFallback } from '../pictures'
+import { safeDocLang } from '../metadata'
 import type { ConvertOptions, HubDocument } from '../types'
 
 /**
@@ -114,7 +115,13 @@ const EOF_RECORD = Buffer.from([0xe9, 0x8e, 0x0d, 0x0a])
 
 export async function writeAzw3(doc: HubDocument, opts?: ConvertOptions): Promise<Buffer> {
   const html = kindleFallback(doc.html)
-  const epub = await writeEpub(html === doc.html ? doc : { ...doc, html }, { notes: 'plain', codeColor: opts?.codeColor })
+  const epub = await writeEpub(html === doc.html ? doc : { ...doc, html }, {
+    notes: 'plain',
+    codeColor: opts?.codeColor,
+    splitOn: opts?.epub?.splitOn,
+    includeCover: opts?.epub?.includeCover,
+    customCss: opts?.customCss,
+  })
   const zip = await JSZip.loadAsync(epub)
   const resources = await resourcesOf(zip)
 
@@ -242,6 +249,19 @@ export async function writeAzw3(doc: HubDocument, opts?: ConvertOptions): Promis
   }
 
   const title = doc.title?.trim() || doc.sourceName?.trim() || 'Untitled'
+  const author = doc.author?.trim() || 'Unknown'
+  const lang = safeDocLang(doc.docLanguage)
+  const exth: ExthRecord[] = [
+    exthString(EXTH.updatedTitle, title),
+    exthString(EXTH.author, author),
+    // 'EBOK' is what marks a file as a book rather than a personal document;
+    // without it a Kindle files it under Docs and loses the cover.
+    exthString(EXTH.cdeType, 'EBOK'),
+    exthString(EXTH.language, lang),
+    ...(doc.subject?.trim() ? [exthString(EXTH.subject, doc.subject.trim())] : []),
+    ...(doc.date?.trim() ? [exthString(EXTH.publishingDate, doc.date.trim())] : []),
+    ...pictureExth,
+  ]
   const record0 = buildRecord0({
     title,
     fileVersion: 8,
@@ -253,15 +273,7 @@ export async function writeAzw3(doc: HubDocument, opts?: ConvertOptions): Promis
     fdstCount: flows.length,
     skeletonIndex,
     fragmentIndex,
-    exth: [
-      exthString(EXTH.updatedTitle, title),
-      exthString(EXTH.author, 'Unknown'),
-      // 'EBOK' is what marks a file as a book rather than a personal document;
-      // without it a Kindle files it under Docs and loses the cover.
-      exthString(EXTH.cdeType, 'EBOK'),
-      exthString(EXTH.language, 'en'),
-      ...pictureExth,
-    ],
+    exth,
   })
 
   return buildPalmDb({

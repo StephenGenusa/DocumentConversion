@@ -315,7 +315,7 @@ describe('the OCR section', () => {
 
   it('lists the installed languages with their size; English is included and has no Remove', async () => {
     await ocrTab()
-    expect(items().map((i) => i.textContent)).toEqual(['EnglishIncluded', 'German1.5 MBRemove'])
+    expect(items().map((i) => i.textContent)).toEqual(['EnglishIncluded', 'German1.5 MBRemoveHigh accuracy (8 MB)'])
     expect(items()[0].querySelector('button')).toBeNull()
     expect(items()[1].querySelector('button')?.getAttribute('aria-label')).toBe('Remove German')
     const group = panel().querySelector<HTMLElement>('[data-ocr-packs]')!

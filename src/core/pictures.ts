@@ -157,6 +157,15 @@ const PICTURE_TARGETS: Partial<Record<TargetFormat, PictureTarget>> = {
   revealjs: browser('slides', 'keep'),
   pdf: browser('PDF', 'describe'),
   azw4: browser('Kindle (AZW4)', 'describe'),
+  png: browser('PNG', 'describe'),
+  jpg: browser('JPG', 'describe'),
+  odt: {
+    name: 'ODT',
+    holds: new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']),
+    maxBytes: Infinity,
+    fitBytes: MAX_COPY_BYTES,
+    unknown: 'describe',
+  },
   epub: {
     name: 'EPUB',
     holds: new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']),

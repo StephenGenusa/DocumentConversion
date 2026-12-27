@@ -1,5 +1,6 @@
 import { OcrLanguagePicker } from './OcrLanguagePicker'
 import { editedCopyNote, showsInput } from '../lib/controls'
+import { findLanguage } from '../../../ocr/languages'
 import type { ReadOptions, SourceFormat } from '../../../preload/types'
 
 const LABELS: Record<SourceFormat, string> = {
@@ -100,6 +101,7 @@ export function InputCard({
   onImageModeChange?: (m: 'embed' | 'ocr') => void
 }): React.JSX.Element {
   const jsonAs = read.jsonAs ?? 'table'
+  const ocrLanguageName = findLanguage(ocrLanguage ?? 'eng')?.name ?? 'English'
   const options = BINARY.includes(source)
     ? [source]
     : TEXT_OVERRIDES.includes(source)
@@ -149,7 +151,7 @@ export function InputCard({
               className={`chip${imageMode === 'ocr' ? ' chip--active' : ''}`}
               aria-pressed={imageMode === 'ocr'}
               onClick={() => onImageModeChange('ocr')}
-              title="Recognize the text in the image (English)"
+              title={`Recognize the text in the image (${ocrLanguageName})`}
             >
               OCR to text
             </button>

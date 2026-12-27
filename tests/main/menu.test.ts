@@ -48,7 +48,7 @@ describe('application menu', () => {
     const mac = (menuTemplate('darwin', none)[0].submenu as MenuItemConstructorOptions[]).map((i) => i.label ?? i.role ?? i.type)
     expect(mac.slice(0, 5)).toEqual(['About Document Converter', 'separator', 'Settings…', 'separator', 'hide'])
     const file = menuTemplate('linux', none).find((i) => i.label === '&File')
-    expect((file?.submenu as MenuItemConstructorOptions[]).map((i) => i.label ?? i.role ?? i.type)).toEqual(['Settings…', 'separator', 'quit'])
+    expect((file?.submenu as MenuItemConstructorOptions[]).map((i) => i.label ?? i.role ?? i.type)).toEqual(['Print…', 'separator', 'Settings…', 'separator', 'quit'])
   })
 
   for (const platform of ['darwin', 'win32', 'linux'] as const) {

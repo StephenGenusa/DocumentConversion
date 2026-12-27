@@ -27,6 +27,42 @@ export interface CliRequest {
   theme?: DocumentTheme
   /** Visual slide deck theme for revealjs. */
   slideTheme?: SlideTheme
+  /** Slide transition style for revealjs. */
+  slideTransition?: 'none' | 'fade' | 'slide' | 'convex' | 'concave' | 'zoom'
+  /** Slide aspect ratio for revealjs. */
+  slideAspect?: '4:3' | '16:9'
+  /** Chapter split rule for epub/azw3. */
+  epubSplit?: 'auto' | 'hr' | 'h1' | 'h2'
+  /** Disable automatic cover image designation for epub/azw3. */
+  noCover?: boolean
+  /** Metadata overrides. */
+  title?: string
+  author?: string
+  lang?: string
+  /** Auto-generated Table of Contents. */
+  toc?: boolean
+  tocDepth?: number
+  /** Path to custom CSS stylesheet file. */
+  css?: string
+  /** PDF page range (e.g. "1-3, 5"). */
+  pages?: string
+  /** PDF page rotation delta in degrees. */
+  rotate?: 0 | 90 | 180 | 270
+  /** Uniform PDF margin in inches. */
+  margin?: number
+  /** Custom PDF header/footer templates. */
+  headerTemplate?: string
+  footerTemplate?: string
+  /** Password for encrypted PDFs. */
+  password?: string
+  /** Output filename template pattern. */
+  outPattern?: string
+  /** Suppress non-error progress/summary stderr output. */
+  quiet?: boolean
+  /** Emit machine-readable JSON summary to stdout (or stderr when writing to stdout). */
+  json?: boolean
+  /** Watch input files and reconvert on changes. */
+  watch?: boolean
   /** Diagrams as SVG or PNG, for the outputs that take SVG (spec B4). */
   diagrams?: 'svg' | 'png'
   /** The pdf or docx page's orientation; Automatic when not given. `--landscape` is `landscape`. */
@@ -59,18 +95,34 @@ export interface CliRequest {
 
 export type ParseResult = { kind: 'ok'; req: CliRequest } | { kind: 'usage'; message: string }
 
-export const USAGE = `usage: docconv convert <inputs...> --to <txt|md|docx|pdf|html|epub|revealjs|azw3|azw4|csv|json|xlsx>
-  [--out <fileOrDir>]   output path (default: alongside a single input; REQUIRED for multiple inputs)
-  [--from <format>]     override detection for ALL inputs
+export const USAGE = `usage: docconv convert <inputs...> --to <txt|md|docx|pdf|html|epub|revealjs|azw3|azw4|odt|png|jpg|csv|json|xlsx>
+  [--out <fileOrDir>]   output path (default: alongside a single input; "-" for stdout; REQUIRED for multiple inputs)
+  [--from <format>]     override detection for ALL inputs ("-" input reads stdin)
   [--merge]             combine all inputs into one document (--out is the output file)
   [--no-headings]       merge without per-source headings
+  [--title <text>]      override document title metadata
+  [--author <text>]     override document author metadata
+  [--lang <code>]       override BCP 47 document language (e.g. en, fr, de)
+  [--toc]               insert an auto-generated Table of Contents
+  [--toc-depth <1-6>]   deepest heading level in the Table of Contents (default 3)
+  [--css <file>]        inject a custom local CSS file (pdf, html, epub, azw3, revealjs)
   [--split <auto|hr|h1|h2>]  where a new slide starts (revealjs target)
   [--theme <clean|editorial|technical|modern|compact>]  document style (pdf, html, epub)
   [--slide-theme <light|slate|midnight|paper>]  slide deck theme (revealjs target)
-  [--diagrams <svg|png>]  diagrams sharp (svg, default) or as images (png): pdf, html, revealjs, epub, azw4
+  [--slide-transition <none|fade|slide|convex|concave|zoom>]  slide transition (revealjs)
+  [--slide-aspect <4:3|16:9>]  slide aspect ratio (revealjs)
+  [--epub-split <auto|hr|h1|h2>]  where a new chapter starts (epub, azw3)
+  [--no-cover]          do not mark the first image as the cover (epub, azw3)
+  [--diagrams <svg|png>]  diagrams sharp (svg, default) or as images (png): pdf, html, revealjs, epub, azw4, odt, png, jpg
   [--table N]           csv/json target: extract only table N
   [--scale X]           pdf zoom factor 0.1-2.0 (default 0.9)
   [--page <size>]       pdf and docx page size (Letter, A4, Legal, A3, Tabloid)
+  [--pages <range>]     1-based PDF page range, e.g. "1-3, 5, 8-"
+  [--rotate <0|90|180|270>]  rotate PDF pages
+  [--margin <inches>]   uniform PDF margin in inches (0-3)
+  [--header-template <tpl>]  custom PDF header ({title}, {date}, {page}, {pages})
+  [--footer-template <tpl>]  custom PDF footer ({title}, {date}, {page}, {pages})
+  [--password <pw>]     password for encrypted PDFs
   [--orientation <auto|portrait|landscape>]  pdf and docx page orientation: auto (default) turns the
                         page for wide pictures and mostly-wide tables; portrait or landscape for every page
   [--landscape]         the same as --orientation landscape
@@ -90,6 +142,10 @@ export const USAGE = `usage: docconv convert <inputs...> --to <txt|md|docx|pdf|h
   [--json-as <table|text>]  JSON records: a table (default) or formatted JSON
   [--no-timestamps]     subtitles and transcripts without their times
   [--sqlite-views]      SQLite databases: include each view's results after the tables
+  [--out-pattern <tpl>] filename template: {name}, {target}, {ext}, {date}, {index}
+  [--quiet]             suppress non-error messages on stderr
+  [--json]              emit machine-readable JSON result summary
+  [--watch]             watch input files and reconvert when changed
   [--no-clobber]        fail instead of overwriting existing outputs
 Without --settings the defaults are built in: the app's settings are never read.
 A flag and its --no- opposite cannot be given together.
@@ -150,6 +206,10 @@ export const FLAG_SCOPES: FlagScope[] = [
   { flag: '--ocr-lang', inputs: ['image', 'pdf'], strict: true },
   { flag: '--theme', targets: DOCUMENT_THEME_TARGETS, strict: true },
   { flag: '--slide-theme', targets: ['revealjs'], strict: true },
+  { flag: '--slide-transition', targets: ['revealjs'], strict: true },
+  { flag: '--slide-aspect', targets: ['revealjs'], strict: true },
+  { flag: '--epub-split', targets: ['epub', 'azw3'], strict: true },
+  { flag: '--no-cover', targets: ['epub', 'azw3'], strict: true },
 ]
 
 /** The usage message for the first strict flag that cannot apply, or null. */
@@ -192,7 +252,7 @@ export function parseArgs(argv: string[]): ParseResult {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    if (!arg.startsWith('--')) {
+    if (arg === '-' || !arg.startsWith('--')) {
       req.inputs.push(arg)
       continue
     }
@@ -264,6 +324,118 @@ export function parseArgs(argv: string[]): ParseResult {
         req.slideTheme = match
         break
       }
+      case '--slide-transition': {
+        const v = takeValue(arg, i++)
+        const choices = ['none', 'fade', 'slide', 'convex', 'concave', 'zoom'] as const
+        const match = choices.find((t) => t === v?.toLowerCase())
+        if (!match) return usage(`--slide-transition must be one of ${choices.join(', ')}`)
+        req.slideTransition = match
+        break
+      }
+      case '--slide-aspect': {
+        const v = takeValue(arg, i++)
+        if (v !== '4:3' && v !== '16:9') return usage('--slide-aspect must be 4:3 or 16:9')
+        req.slideAspect = v
+        break
+      }
+      case '--epub-split': {
+        const v = takeValue(arg, i++)
+        const rules = ['auto', 'hr', 'h1', 'h2'] as const
+        const match = rules.find((r) => r === v?.toLowerCase())
+        if (!match) return usage(`--epub-split must be one of ${rules.join(', ')}`)
+        req.epubSplit = match
+        break
+      }
+      case '--no-cover':
+        req.noCover = true
+        break
+      case '--title': {
+        const v = takeValue(arg, i++)
+        if (!v) return usage('--title needs a value')
+        req.title = v
+        break
+      }
+      case '--author': {
+        const v = takeValue(arg, i++)
+        if (!v) return usage('--author needs a value')
+        req.author = v
+        break
+      }
+      case '--lang': {
+        const v = takeValue(arg, i++)
+        if (!v) return usage('--lang needs a BCP 47 language code')
+        req.lang = v
+        break
+      }
+      case '--toc':
+        req.toc = true
+        break
+      case '--toc-depth': {
+        const v = takeValue(arg, i++)
+        const n = v ? parseInt(v, 10) : NaN
+        if (!Number.isInteger(n) || n < 1 || n > 6 || String(n) !== v) return usage('--toc-depth must be 1-6')
+        req.tocDepth = n
+        break
+      }
+      case '--css': {
+        const v = takeValue(arg, i++)
+        if (!v) return usage('--css needs a file path')
+        req.css = v
+        break
+      }
+      case '--pages': {
+        const v = takeValue(arg, i++)
+        if (!v) return usage('--pages needs a page range (e.g. 1-3,5)')
+        req.pages = v
+        break
+      }
+      case '--rotate': {
+        const v = takeValue(arg, i++)
+        const n = v ? Number(v) : NaN
+        if (n !== 0 && n !== 90 && n !== 180 && n !== 270) return usage('--rotate must be 0, 90, 180, or 270')
+        req.rotate = n
+        break
+      }
+      case '--margin': {
+        const v = takeValue(arg, i++)
+        const n = v ? Number(v) : NaN
+        if (!Number.isFinite(n) || n < 0 || n > 3) return usage('--margin must be between 0 and 3 inches')
+        req.margin = n
+        break
+      }
+      case '--header-template': {
+        const v = takeValue(arg, i++)
+        if (v === null) return usage('--header-template needs a template string')
+        req.headerTemplate = v
+        break
+      }
+      case '--footer-template': {
+        const v = takeValue(arg, i++)
+        if (v === null) return usage('--footer-template needs a template string')
+        req.footerTemplate = v
+        break
+      }
+      case '--password': {
+        const v = takeValue(arg, i++)
+        if (v === null) return usage('--password needs a value')
+        req.password = v
+        break
+      }
+      case '--out-pattern': {
+        const v = takeValue(arg, i++)
+        if (!v) return usage('--out-pattern needs a template (e.g. {name}-{date})')
+        req.outPattern = v
+        break
+      }
+      case '--quiet':
+        req.quiet = true
+        break
+      case '--json':
+        req.json = true
+        break
+      case '--watch':
+        req.watch = true
+        break
       case '--orientation': {
         const v = takeValue(arg, i++)
         const choices = ['auto', 'portrait', 'landscape'] as const

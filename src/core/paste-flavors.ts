@@ -73,13 +73,21 @@ const MARKDOWN_CONSTRUCTS: RegExp[] = [
 ]
 
 /**
- * Text that is markdown beyond reasonable doubt: it has a fenced code block, or
- * two different markdown constructs. Stricter than detect's looksLikeMarkdown,
- * which one `# comment` satisfies, because what it decides is costlier to get
- * wrong: a copied script read as markdown loses its indentation.
+ * Markdown definition list: a single-line term followed immediately by `:   def`
+ * (or `~   def`) with a space after the marker.
+ */
+const DEFINITION_LIST = /^[^\n:][^\n]*\n[:~][ \t]+\S/m
+
+/**
+ * Text that is markdown beyond reasonable doubt: it has a fenced code block, a
+ * definition list, or two different markdown constructs. Stricter than detect's
+ * looksLikeMarkdown, which one `# comment` satisfies, because what it decides
+ * is costlier to get wrong: a copied script read as markdown loses its
+ * indentation.
  */
 export function clearlyMarkdown(text: string): boolean {
   if (hasFencedCodeBlock(text)) return true
+  if (DEFINITION_LIST.test(text)) return true
   return MARKDOWN_CONSTRUCTS.filter((re) => re.test(text)).length >= 2
 }
 

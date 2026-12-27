@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>The offline conversion utility you thought you didn't need.</strong><br />
-  Convert 31 input formats, web pages, and the clipboard into styled PDFs, Word, Markdown, HTML, EPUB, Kindle, reveal.js slides, and tables — entirely on your own machine.
+  Convert 31 input formats, web pages, and the clipboard into styled PDFs, Word, ODT, Markdown, HTML, EPUB, Kindle, reveal.js slides, PNG/JPG images, and tables — entirely on your own machine.
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@ As the number of markdown documents has increased, and as rich formatted
 messages have become routine, I found myself going through too many repetitive
 steps to get a document from one format to another — often to a clean,
 well-styled PDF. This program is a local "swiss army knife" that converts
-between 31 input formats and 12 output formats right on your computer.
+between 31 input formats and 15 output formats right on your computer.
 
 The app goes to the network for only three things: a web page you ask it to
 fetch, images a document or paste refers to by web address (so they can be
@@ -138,11 +138,20 @@ a Word file's styles and tracked changes are not kept), so the original is
 refused, with a warning, however it is chosen. No conversion, from the
 window or the command line, writes over a file you added.
 
-- **Formatting:** paragraph styles (headings, code block and the rest), bold,
-  italic, underline, strikethrough, superscript, subscript, highlight
+- **Formatting:** paragraph styles (headings 1–6, code block and the rest),
+  bold, italic, underline, strikethrough, superscript, subscript, highlight
   (Ctrl+Shift+H), inline code, lists, quotes, links, tables (with buttons to
-  add and remove rows and columns), horizontal rules, undo and redo, and
-  *Clear formatting* (Ctrl+\\). Ctrl+K adds or edits a link.
+  add/remove rows and columns and align cells left, center, or right),
+  horizontal rules, insert image picker, undo and redo, and *Clear formatting*
+  (Ctrl+\\). Ctrl+K adds or edits a link.
+- **HTML source view:** toggle between the rich editor and raw HTML source with
+  *Source* / *Rich*.
+- **Compact conversion bar:** while editing, the *Convert to* panel collapses
+  to a single-row bar with a grouped format dropdown, **Options ▾** to expand
+  the full controls, and inline *Preview*, *Convert to clipboard*, and
+  *Convert & Save* buttons, leaving much more room for the document.
+- **Shortcuts:** Ctrl+Enter converts and saves; Ctrl+Shift+C converts to the
+  clipboard when nothing is selected; Ctrl+P opens the system print dialog.
 - **Find and replace:** Ctrl+F finds, with match case, whole word and
   regular expressions; Ctrl+R or Ctrl+H (Cmd+Option+F on the Mac) replaces,
   one match or all of them. See
@@ -281,7 +290,7 @@ it from the file manager, is added the same way (see
 The output formats are in `TARGET_FORMATS` in `src/core/types.ts`:
 
 ```
-txt, md, docx, pdf, html, epub, revealjs, azw3, azw4, csv, json, xlsx
+txt, md, docx, odt, pdf, html, epub, revealjs, azw3, azw4, png, jpg, csv, json, xlsx
 ```
 
 **Documents**
@@ -295,28 +304,43 @@ txt, md, docx, pdf, html, epub, revealjs, azw3, azw4, csv, json, xlsx
   section, a picture, each turned as its picture is and on the same paper. A
   picture larger than its page is made to fit. A heading that a link in the
   document points to gets a Word bookmark, and the link jumps to it.
+- **odt** — an OpenDocument Text file written natively with embedded images,
+  headings, lists, tables, code blocks, and links.
 - **pdf** — rendered by Chromium. Zoom 50–200% (90% by default), page size
-  (Letter, A4, Legal, A3, Tabloid), orientation, and an optional header and
-  footer with the title, date and page numbers. A horizontal rule (`---` in
-  Markdown) starts a new page. Orientation is Automatic unless you choose
-  Portrait or Landscape: landscape pages for a wide picture on its own (each
-  page of a TIFF by its own shape) and for a document that is mostly wide
-  tables, portrait for the rest. Every PDF has a bookmarks sidebar, one entry
-  per heading, and is tagged for screen readers; links to the document's own
-  headings jump to them.
+  (Letter, A4, Legal, A3, Tabloid), orientation, custom margins, page ranges
+  (e.g. `1-3, 5`), page rotation (`0°`/`90°`/`180°`/`270°`), and optional
+  header/footer templates (`{title}`, `{date}`, `{page}`, `{pages}`). A
+  horizontal rule (`---` in Markdown) starts a new page. Orientation is
+  Automatic unless you choose Portrait or Landscape: landscape pages for a wide
+  picture on its own (each page of a TIFF by its own shape) and for a document
+  that is mostly wide tables, portrait for the rest. Every PDF has a bookmarks
+  sidebar, one entry per heading, and is tagged for screen readers; links to
+  the document's own headings jump to them. Password-protected PDFs prompt for
+  a password when opened.
 - **html** — one standalone file.
-- **epub** — an e-book. Chapters split on the document's own headings, images
-  stored once each, markup written as XHTML because e-book readers require
-  well-formed XML. A link to a heading goes to it, in whichever chapter it is.
+- **epub** — an e-book. Chapters split automatically, on a horizontal rule, or
+  on heading 1/2, with an optional cover image toggle. Images are stored once
+  each, markup is written as XHTML because e-book readers require well-formed
+  XML, and document metadata (`dc:creator`, `dc:language`, `dc:subject`,
+  `dc:date`) is preserved. A link to a heading goes to it, in whichever chapter
+  it is.
+
+**Images**
+
+- **png**, **jpg** — rasterized page images rendered from PDF output (one file
+  per page when exporting multi-page documents).
 
 **Slides**
 
 - **revealjs** — a [reveal.js](https://revealjs.com) deck as a single
   self-contained HTML file. Slides are separated by a horizontal rule (`---` in
   Markdown) or by a heading level you choose; Automatic uses heading 1, or
-  heading 2 when heading 1 is only the title. Speaker notes written as
-  `<!-- notes: ... -->` reach reveal's speaker view. A link to a heading goes
-  to the slide that holds it.
+  heading 2 when heading 1 is only the title. Supports configurable transitions
+  (`slide`, `fade`, `convex`, `concave`, `zoom`, `none`) and aspect ratios
+  (`4:3` or `16:9`). Dark slide themes automatically invert rendered math
+  formulas for readability. Speaker notes written as `<!-- notes: ... -->`
+  reach reveal's speaker view. A link to a heading goes to the slide that holds
+  it.
 
 **Kindle**
 
@@ -639,17 +663,28 @@ format (see [Command line](#command-line)). Every setting also has a flag.
 ## Command line
 
 ```
-docconv convert <inputs...> --to <txt|md|docx|pdf|html|epub|revealjs|azw3|azw4|csv|json|xlsx>
+docconv convert <inputs...> --to <txt|md|docx|pdf|html|epub|revealjs|azw3|azw4|odt|png|jpg|csv|json|xlsx>
   [--out <fileOrDir>] [--from <format>] [--merge] [--no-headings] [--table N]
-  [--split <auto|hr|h1|h2>] [--theme <clean|editorial|technical|modern|compact>]
-  [--slide-theme <light|slate|midnight|paper>] [--diagrams <svg|png>]
-  [--scale 1.25] [--page A4] [--orientation <auto|portrait|landscape>]
-  [--landscape] [--header-footer] [--no-header-footer] [--ocr] [--ocr-lang <code>]
+  [--title <text>] [--author <text>] [--lang <code>] [--toc] [--toc-depth <1-6>]
+  [--css <file>] [--split <auto|hr|h1|h2>]
+  [--theme <clean|editorial|technical|modern|compact>]
+  [--slide-theme <light|slate|midnight|paper>]
+  [--slide-transition <none|fade|slide|convex|concave|zoom>]
+  [--slide-aspect <4:3|16:9>] [--epub-split <auto|hr|h1|h2>] [--no-cover]
+  [--diagrams <svg|png>] [--scale 1.25] [--page A4]
+  [--pages <range>] [--rotate <0|90|180|270>] [--margin <inches>]
+  [--header-template <tpl>] [--footer-template <tpl>] [--password <pw>]
+  [--orientation <auto|portrait|landscape>] [--landscape]
+  [--header-footer] [--no-header-footer] [--ocr] [--ocr-lang <code>]
   [--pictures <auto|jpg|png>] [--fetch] [--no-fetch] [--local-network]
   [--no-local-network] [--code-color] [--no-code-color]
   [--json-as <table|text>] [--no-timestamps] [--sqlite-views]
+  [--out-pattern <tpl>] [--quiet] [--json] [--watch]
   [--settings <file|app>] [--no-clobber] [--help] [--version]
 ```
+
+Pass `-` as an input to read from stdin, `--out -` to write to stdout, or a
+directory path to recursively convert supported files inside it.
 
 The command line is the app itself, started with `convert` as its first word:
 

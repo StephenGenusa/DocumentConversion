@@ -1,16 +1,23 @@
+import { useState } from 'react'
 import type { SaveResult } from '../../../preload/types'
 import { formatBytes } from '../../../core/output-meta'
+import { findLanguage } from '../../../ocr/languages'
 import { IconAlertTriangle, IconCheckCircle, IconClipboard, IconLightbulb, IconStopCircle } from './editor-icons'
 
 export function ResultView({
   result,
+  ocrLanguage,
   onDone,
   onOcrRetry,
+  onPasswordRetry,
 }: {
   result: SaveResult
+  ocrLanguage?: string
   onDone: () => void
   onOcrRetry?: () => void
+  onPasswordRetry?: (password: string) => void
 }): React.JSX.Element {
+  const [password, setPassword] = useState('')
   if (result.status === 'saved') {
     const pills: string[] = []
     if (result.bytes !== undefined) pills.push(formatBytes(result.bytes))
@@ -95,6 +102,8 @@ export function ResultView({
   }
   if (result.status === 'error') {
     const scanned = result.code === 'scanned-pdf'
+    const needsPassword = result.code === 'password-required' || result.code === 'wrong-password'
+    const ocrLanguageName = findLanguage(ocrLanguage ?? 'eng')?.name ?? 'English'
     return (
       <div className="result result--err" role="alert">
         <p className="result__summary">
@@ -105,10 +114,31 @@ export function ResultView({
             {scanned ? 'This PDF appears to be scanned — there is no text layer to convert.' : result.message}
           </span>
         </p>
+        {needsPassword && onPasswordRetry && (
+          <form
+            className="result__password"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (password) onPasswordRetry(password)
+            }}
+          >
+            <input
+              type="password"
+              aria-label="PDF password"
+              placeholder="Enter PDF password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoFocus
+            />
+            <button type="submit" className="btn btn--primary" disabled={!password}>
+              Unlock &amp; retry
+            </button>
+          </form>
+        )}
         <div className="result__actions">
           {scanned && onOcrRetry && (
             <button className="btn btn--primary" onClick={onOcrRetry}>
-              Run OCR (English)
+              Run OCR ({ocrLanguageName})
             </button>
           )}
           <button className="btn btn--ghost" onClick={onDone}>

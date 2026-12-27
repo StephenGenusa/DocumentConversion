@@ -118,7 +118,7 @@ export type PictureFormat = 'auto' | 'png' | 'jpeg'
  * carries gets a PNG copy for Word (svg-images.ts). Kindle (azw3) is PNG
  * always too: a KF8 image record holds JPEG, PNG or GIF.
  */
-export const SVG_TARGETS: ReadonlySet<TargetFormat> = new Set(['pdf', 'html', 'revealjs', 'epub', 'azw4'])
+export const SVG_TARGETS: ReadonlySet<TargetFormat> = new Set(['pdf', 'html', 'revealjs', 'epub', 'azw4', 'odt', 'png', 'jpg'])
 
 /** The format `target` draws in, given the choice made (ConvertOptions.renderedFormat). */
 export function renderedFormatFor(target: TargetFormat, chosen?: RenderFormat): RenderFormat {

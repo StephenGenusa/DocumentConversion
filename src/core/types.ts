@@ -1,5 +1,6 @@
 import type { HubFeatures, PictureFormat, RenderFormat } from './rendered-blocks'
 import type { DocumentTheme, SlideTheme } from './themes'
+import type { DocumentMetadata } from './metadata'
 
 /** Formats the app can write. csv/json/xlsx are table extraction, not documents. */
 export type TargetFormat =
@@ -12,6 +13,9 @@ export type TargetFormat =
   | 'revealjs'
   | 'azw3'
   | 'azw4'
+  | 'odt'
+  | 'png'
+  | 'jpg'
   | 'csv'
   | 'json'
   | 'xlsx'
@@ -26,7 +30,7 @@ export type TargetFormat =
  * divergence is named rather than left implicit, and adding an output-only
  * format now fails to compile until it is listed here.
  */
-export type OutputOnlyFormat = 'revealjs' | 'azw3' | 'azw4'
+export type OutputOnlyFormat = 'revealjs' | 'azw3' | 'azw4' | 'png' | 'jpg'
 
 export type SourceFormat =
   | Exclude<TargetFormat, OutputOnlyFormat>
@@ -67,6 +71,9 @@ export const TARGET_FORMATS: TargetFormat[] = [
   'revealjs',
   'azw3',
   'azw4',
+  'odt',
+  'png',
+  'jpg',
   'csv',
   'json',
   'xlsx',
@@ -151,6 +158,9 @@ export const EXTENSIONS: Record<TargetFormat, string> = {
   revealjs: '.html',
   azw3: '.azw3',
   azw4: '.azw4',
+  odt: '.odt',
+  png: '.png',
+  jpg: '.jpg',
   csv: '.csv',
   json: '.json',
   xlsx: '.xlsx',
@@ -160,6 +170,14 @@ export interface HubDocument {
   /** Body-level HTML fragment (no <html>/<body> wrapper). */
   html: string
   title?: string
+  /** Document author (distinct from sourceName). */
+  author?: string
+  /** BCP 47 human language tag (e.g. "en", "fr"). Distinct from `language` (code language). */
+  docLanguage?: string
+  /** Document subject / description. */
+  subject?: string
+  /** Document publication/creation date string (e.g. ISO 8601). */
+  date?: string
   /** Original filename / URL / "Clipboard" — used for merge headings and PDF header text. */
   sourceName?: string
   /** Dominant code language, when source is 'code'. */
@@ -219,6 +237,10 @@ export interface ReadContext extends ReadOptions {
   web?: WebPolicy
   /** The folder the document was read from: its pictures by path are read from there (local-images.ts). */
   sourceDir?: string
+  /** Optional password for opening encrypted PDFs. */
+  password?: string
+  /** Optional 1-based page range (e.g. "1-3, 5") when reading PDFs. */
+  pages?: string
   signal?: AbortSignal
   onProgress?: (stage: string, percent?: number) => void
   /** Non-fatal suggestions surfaced to the user (e.g. "this would fit landscape"). */
@@ -298,6 +320,16 @@ export interface PdfRenderOptions {
   headerFooter: boolean
   /** Derived by the pdf writer from doc.title ?? doc.sourceName (HTML-escaped). Never accepted from the renderer. */
   headerText?: string
+  /** Optional margins in inches (top/bottom/left/right). */
+  margins?: { top?: number; bottom?: number; left?: number; right?: number }
+  /** Optional custom header template supporting {title}, {date}, {page}, {pages}. */
+  headerTemplate?: string
+  /** Optional custom footer template supporting {title}, {date}, {page}, {pages}. */
+  footerTemplate?: string
+  /** Optional 1-based page range (e.g. "1-3, 5") for PDF inputs. */
+  pages?: string
+  /** Optional rotation delta in degrees for PDF inputs. */
+  rotate?: 0 | 90 | 180 | 270
 }
 
 export interface SlideOptions {
@@ -308,6 +340,17 @@ export interface SlideOptions {
   splitOn?: 'auto' | 'hr' | 'h1' | 'h2'
   /** Visual slide deck theme. */
   theme?: SlideTheme
+  /** Reveal.js slide transition style. */
+  transition?: 'none' | 'fade' | 'slide' | 'convex' | 'concave' | 'zoom'
+  /** Slide aspect ratio ('4:3' default 960x700, or '16:9' 1280x720). */
+  aspect?: '4:3' | '16:9'
+}
+
+export interface EpubExportOptions {
+  /** Where a new chapter starts. */
+  splitOn?: 'auto' | 'hr' | 'h1' | 'h2'
+  /** Whether to designate the first own picture as the cover image (default true). */
+  includeCover?: boolean
 }
 
 export interface ConvertOptions {
@@ -316,6 +359,22 @@ export interface ConvertOptions {
   /** Which language OCR should recognize with. Defaults to the bundled English. */
   ocrLanguage?: string
   slides?: SlideOptions
+  /** EPUB/AZW3 chapter splitting and cover choices. */
+  epub?: EpubExportOptions
+  /** Optional document metadata overrides (title, author, language, subject, date). */
+  metadata?: DocumentMetadata
+  /** Insert an auto-generated Table of Contents block at the top of the document. */
+  toc?: boolean
+  /** Deepest heading level included in the generated Table of Contents (1–6, default 3). */
+  tocDepth?: number
+  /** User-supplied CSS injected into PDF, HTML, EPUB, and reveal.js outputs. */
+  customCss?: string
+  /** Inline hljs colors on token spans instead of relying on `<style>` classes (clipboard HTML). */
+  inlineCodeStyles?: boolean
+  /** Optional password for opening encrypted PDFs. */
+  password?: string
+  /** Single 1-based table index to extract for CSV/JSON outputs. */
+  table?: number
   /** Per input: the card's reading choices. Copied into the read context. */
   read?: ReadOptions
   /**

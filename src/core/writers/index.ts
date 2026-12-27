@@ -6,6 +6,8 @@ import { writeEpub } from './epub'
 import { writeRevealJs } from './revealjs'
 import { writeAzw3 } from './azw3'
 import { createAzw4Writer } from './azw4'
+import { writeOdt } from './odt'
+import { createRasterWriter } from './raster'
 import { writeDocx } from './docx'
 import { createPdfWriter } from './pdf'
 import { writeCsv } from './csv'
@@ -24,10 +26,21 @@ export function createWriters(render: RenderHtmlToPdf): Record<TargetFormat, Wri
     txt: single(writeTxt),
     md: single(writeMarkdown),
     html: single(writeHtml),
-    epub: single((doc, opts) => writeEpub(doc, { codeColor: opts?.codeColor, theme: opts?.documentTheme })),
+    epub: single((doc, opts) =>
+      writeEpub(doc, {
+        codeColor: opts?.codeColor,
+        theme: opts?.documentTheme,
+        splitOn: opts?.epub?.splitOn,
+        includeCover: opts?.epub?.includeCover,
+        customCss: opts?.customCss,
+      }),
+    ),
     revealjs: single(writeRevealJs),
     azw3: single(writeAzw3),
     azw4: single(createAzw4Writer(render)),
+    odt: single(writeOdt),
+    png: createRasterWriter(render, 'png'),
+    jpg: createRasterWriter(render, 'jpg'),
     docx: single(writeDocx),
     pdf: single(createPdfWriter(render)),
     csv: writeCsv,

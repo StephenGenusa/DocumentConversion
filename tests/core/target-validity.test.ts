@@ -14,6 +14,9 @@ describe('allowedTargets', () => {
       'revealjs',
       'azw3',
       'azw4',
+      'odt',
+      'png',
+      'jpg',
       'csv',
       'json',
       'xlsx',
@@ -21,11 +24,11 @@ describe('allowedTargets', () => {
   })
 
   it('excludes table-extraction targets when merging', () => {
-    expect(allowedMergeTargets([{ format: 'md' }])).toEqual(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4'])
+    expect(allowedMergeTargets([{ format: 'md' }])).toEqual(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg'])
   })
 
   it('restricts embedded images to pdf/docx/html', () => {
-    expect(allowedTargets([{ format: 'image', imageMode: 'embed' }])).toEqual(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4'])
+    expect(allowedTargets([{ format: 'image', imageMode: 'embed' }])).toEqual(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg'])
   })
 
   // Supersedes "allows text targets for OCRed images, excluding csv": that
@@ -43,6 +46,9 @@ describe('allowedTargets', () => {
       'revealjs',
       'azw3',
       'azw4',
+      'odt',
+      'png',
+      'jpg',
       'csv',
       'json',
       'xlsx',
@@ -60,12 +66,15 @@ describe('allowedTargets', () => {
       'revealjs',
       'azw3',
       'azw4',
+      'odt',
+      'png',
+      'jpg',
     ])
   })
 
   it('intersects across multiple inputs', () => {
     const targets = allowedTargets([{ format: 'md' }, { format: 'image', imageMode: 'embed' }])
-    expect(targets).toEqual(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4'])
+    expect(targets).toEqual(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg'])
   })
 })
 
@@ -79,7 +88,7 @@ describe('allowedTargets', () => {
  */
 describe('BINARY_TARGETS', () => {
   it('names every target whose bytes are not text', () => {
-    expect([...BINARY_TARGETS].sort()).toEqual(['azw3', 'azw4', 'docx', 'epub', 'pdf', 'xlsx'])
+    expect([...BINARY_TARGETS].sort()).toEqual(['azw3', 'azw4', 'docx', 'epub', 'jpg', 'odt', 'pdf', 'png', 'xlsx'])
   })
 
   it('classifies every declared target one way or the other', () => {

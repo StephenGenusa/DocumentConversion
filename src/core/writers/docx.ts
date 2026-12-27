@@ -2225,6 +2225,9 @@ export async function writeDocx(doc: HubDocument, opts?: ConvertOptions): Promis
     orientation: pages.landscape ? 'landscape' : 'portrait',
     pageSize: { ...WORD_PAGE_TWIPS[pages.size] },
     margins: { ...WORD_MARGINS },
+    ...(doc.title?.trim() ? { title: doc.title.trim() } : {}),
+    ...(doc.author?.trim() ? { creator: doc.author.trim() } : {}),
+    ...(doc.subject?.trim() ? { subject: doc.subject.trim() } : {}),
   })
   // Columns sized by content where the PDF sizes them so: decided on the hub's HTML, as there.
   const tables = { layouts: tableLayouts(html), byContent: doc.html.includes('<table') && autoTables(doc.html) }

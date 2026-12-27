@@ -17,6 +17,7 @@ import { OutputPicker } from './components/OutputPicker'
 import { ResultView } from './components/ResultView'
 import { BatchResults } from './components/BatchResults'
 import { SettingsDialog } from './components/SettingsDialog'
+import { PreviewModal } from './components/PreviewModal'
 import { IconBrand, IconMoon, IconSettings, IconSun, IconSystem } from './components/editor-icons'
 import { applyAppTheme, nextAppTheme, themeButtonLabel } from './lib/theme'
 import { reorderItems } from './lib/reorder'
@@ -27,10 +28,14 @@ import { hubFeatures } from '../../core/rendered-blocks'
 import type {
   AppTheme,
   BatchRow,
+  DocumentMetadata,
   DocumentTheme,
+  EpubExportOptions,
   OpenedSample,
   PdfOptions,
+  PreviewResult,
   ReadOptions,
+  RecentFileEntry,
   RenderedFormat,
   SaveResult,
   Settings,
@@ -60,6 +65,17 @@ function App(): React.JSX.Element {
   const [pdfOptions, setPdfOptions] = useState<PdfOptions>({ ...BUILT_IN_START.pdf, landscape: 'auto' })
   const [documentTheme, setDocumentTheme] = useState<DocumentTheme>(BUILT_IN_START.documentTheme)
   const [slideOptions, setSlideOptions] = useState<SlideOptions>({ splitOn: 'auto', theme: BUILT_IN_START.slideTheme })
+  const [epubOptions, setEpubOptions] = useState<EpubExportOptions>({ splitOn: 'auto', includeCover: true })
+  const [metadata, setMetadata] = useState<DocumentMetadata>({})
+  const [toc, setToc] = useState(false)
+  const [tocDepth, setTocDepth] = useState(3)
+  const [customCss, setCustomCss] = useState<string | undefined>(undefined)
+  const [customCssName, setCustomCssName] = useState<string | undefined>(undefined)
+  const [outPattern, setOutPattern] = useState('')
+  const [tableCount, setTableCount] = useState(0)
+  const [selectedTable, setSelectedTable] = useState(0)
+  const [preview, setPreview] = useState<PreviewResult | null>(null)
+  const [recentFiles, setRecentFiles] = useState<RecentFileEntry[]>([])
   // Diagrams as SVG or PNG (spec B4).
   const [renderedFormat, setRenderedFormat] = useState<RenderedFormat>(BUILT_IN_START.renderedFormat)
   const [ocrLanguage, setOcrLanguage] = useState(BUILT_IN_START.ocrLanguage)
@@ -141,6 +157,36 @@ function App(): React.JSX.Element {
   useEffect(() => {
     void window.api.settingsNotice().then((n) => n && setSettingsNotice(n), () => {})
   }, [])
+  useEffect(() => {
+    void window.api.listRecent?.().then((list) => setRecentFiles(list ?? []), () => {})
+  }, [items.length])
+  // Count tables when CSV/JSON is selected for a single input.
+  useEffect(() => {
+    if ((target !== 'csv' && target !== 'json') || items.length !== 1) {
+      setTableCount(0)
+      setSelectedTable(0)
+      return
+    }
+    const item = items[0]
+    let live = true
+    void window.api
+      .countTables?.({
+        base64: item.handle ? '' : (item.base64 ?? ''),
+        handle: item.handle,
+        filename: item.filename,
+        source: item.source,
+        read: appliedReadOptions(item.source, item.read),
+      })
+      .then((n) => {
+        if (live) {
+          setTableCount(n)
+          if (n <= 1) setSelectedTable(0)
+        }
+      }, () => {})
+    return () => {
+      live = false
+    }
+  }, [target, items])
 
   function closeSettings(): void {
     setSettingsOpen(false)
@@ -401,10 +447,17 @@ function App(): React.JSX.Element {
     }
   }
 
-  async function run(kind: 'save' | 'copy', forceOcr = false): Promise<void> {
+  async function run(kind: 'save' | 'copy', forceOcr = false, password?: string): Promise<void> {
     const list = currentItems()
     if (list.length === 0) return
     lastKindRef.current = kind
+    const extra = {
+      ...(epubOptions.splitOn !== 'auto' || epubOptions.includeCover === false ? { epub: epubOptions } : {}),
+      ...(metadata.title || metadata.author || metadata.language ? { metadata } : {}),
+      ...(toc ? { toc: true, tocDepth } : {}),
+      ...(customCss ? { customCss } : {}),
+      ...(password ? { password } : {}),
+    }
     if (list.length === 1) {
       const req = toRequest(list[0], ocrLanguage)
       if (forceOcr) req.ocr = true
@@ -412,6 +465,8 @@ function App(): React.JSX.Element {
         const payload = {
           ...req,
           target,
+          ...extra,
+          ...(selectedTable > 0 && (target === 'csv' || target === 'json') ? { table: selectedTable } : {}),
           ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
           jobId,
         }
@@ -426,6 +481,7 @@ function App(): React.JSX.Element {
         const res = await window.api.convertMerge({
           items: list.map((i) => toRequest(i, ocrLanguage)),
           target,
+          ...extra,
           ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
           headings,
           jobId,
@@ -438,11 +494,81 @@ function App(): React.JSX.Element {
       const res = await window.api.convertBatch({
         items: list.map((i) => toRequest(i, ocrLanguage)),
         target,
+        ...extra,
+        ...(outPattern.trim() ? { outPattern: outPattern.trim() } : {}),
         ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
         jobId,
       })
       if (res.status === 'batch') showBatch({ outDir: res.outDir, rows: res.rows })
     })
+  }
+
+  async function runPreview(): Promise<void> {
+    const list = currentItems()
+    if (list.length !== 1 || busy) return
+    const req = toRequest(list[0], ocrLanguage)
+    await withJob(async (jobId) => {
+      const res = await window.api.previewOutput({
+        ...req,
+        target,
+        ...(epubOptions.splitOn !== 'auto' || epubOptions.includeCover === false ? { epub: epubOptions } : {}),
+        ...(metadata.title || metadata.author || metadata.language ? { metadata } : {}),
+        ...(toc ? { toc: true, tocDepth } : {}),
+        ...(customCss ? { customCss } : {}),
+        ...appliedOptions(target, controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
+        jobId,
+      })
+      if (res.ok) setPreview(res.preview)
+      else showResult({ status: 'error', code: res.code, message: res.message })
+    })
+  }
+
+  async function runPrint(): Promise<void> {
+    const list = currentItems()
+    if (list.length !== 1 || busy) return
+    const req = toRequest(list[0], ocrLanguage)
+    const res = await window.api.printOutput({
+      ...req,
+      ...(metadata.title || metadata.author || metadata.language ? { metadata } : {}),
+      ...(toc ? { toc: true, tocDepth } : {}),
+      ...(customCss ? { customCss } : {}),
+      ...appliedOptions('pdf', controlInputs, { pdf: pdfOptions, slides: slideOptions, documentTheme, renderedFormat }),
+    })
+    if (!res.ok && res.message) setNotice(res.message)
+  }
+
+  async function pickCss(): Promise<void> {
+    const picked = await window.api.pickCssFile()
+    if (!picked) return
+    setCustomCss(picked.css)
+    setCustomCssName(picked.path.split(/[\\/]/).pop() ?? 'custom.css')
+  }
+
+  async function openRecentFile(path: string): Promise<void> {
+    const loaded = await window.api.openRecent(path)
+    if (!loaded || loaded.length === 0) {
+      setNotice(`Could not open ${path.split(/[\\/]/).pop() ?? path}.`)
+      return
+    }
+    for (const item of loaded) {
+      if (item.detected.kind === 'ok') {
+        onLoaded({
+          filename: item.filename,
+          base64: item.base64,
+          detected: item.detected.format,
+          sourceDir: item.sourceDir,
+          handle: item.handle,
+          jsonTable: item.detected.jsonTable,
+          viewCount: item.detected.viewCount,
+          features: item.detected.features,
+        })
+      }
+    }
+  }
+
+  async function clearRecentFiles(): Promise<void> {
+    await window.api.clearRecent()
+    setRecentFiles([])
   }
 
   /**
@@ -482,22 +608,42 @@ function App(): React.JSX.Element {
     if (!busy && !settingsOpen) void intake.openDialog()
   }
 
-  // Ctrl+S (save a copy) and Ctrl+O (open files) wherever the focus is.
+  const printRef = useRef(runPrint)
+  printRef.current = runPrint
+  useEffect(() => window.api.onPrintRequest?.(() => void printRef.current()), [])
+
+  const runRef = useRef(run)
+  runRef.current = run
+
+  // Ctrl+S (save a copy), Ctrl+O (open files), Ctrl+Enter (convert), Ctrl+Shift+C (convert to clipboard).
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+      const mod = e.ctrlKey || e.metaKey
+      if (!mod || e.altKey) return
       const key = e.key.toLowerCase()
-      if (key === 's') {
+      if (!e.shiftKey && key === 's') {
         e.preventDefault()
         void saveCopyRef.current()
-      } else if (key === 'o') {
+      } else if (!e.shiftKey && key === 'o') {
         e.preventDefault()
         openFilesRef.current()
+      } else if (!e.shiftKey && key === 'enter') {
+        if (!busy && !settingsOpen && !preview && itemsRef.current.length > 0) {
+          e.preventDefault()
+          void runRef.current('save')
+        }
+      } else if (e.shiftKey && key === 'c') {
+        const el = document.activeElement as HTMLElement | null
+        const hasSelection = (window.getSelection()?.toString() ?? '').length > 0
+        if (!hasSelection && !el?.closest('input, textarea') && !busy && !settingsOpen && !preview && itemsRef.current.length === 1) {
+          e.preventDefault()
+          void runRef.current('copy')
+        }
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [busy, settingsOpen, preview])
 
   async function retryRow(index: number): Promise<void> {
     if (!batch) return
@@ -523,6 +669,11 @@ function App(): React.JSX.Element {
   function retryWithOcr(): void {
     setResult(null)
     void run(lastKindRef.current, true)
+  }
+
+  function retryWithPassword(password: string): void {
+    setResult(null)
+    void run(lastKindRef.current, false, password)
   }
 
   function updateItem(id: string, patch: Partial<ListItem>): void {
@@ -691,7 +842,15 @@ function App(): React.JSX.Element {
         }}
       >
         {!hasInput && !showResults && (
-          <DropZone intake={intake} notice={notice ?? settingsNotice} busy={busy} onOpenSettings={() => setSettingsOpen(true)} />
+          <DropZone
+            intake={intake}
+            notice={notice ?? settingsNotice}
+            busy={busy}
+            onOpenSettings={() => setSettingsOpen(true)}
+            recentFiles={recentFiles}
+            onOpenRecent={(p) => void openRecentFile(p)}
+            onClearRecent={() => void clearRecentFiles()}
+          />
         )}
         {hasInput && !showResults && (
           <>
@@ -777,11 +936,31 @@ function App(): React.JSX.Element {
               onTargetChange={setTarget}
               onConvert={() => run('save')}
               onCopy={() => run('copy')}
+              onPreview={() => void runPreview()}
               busy={busy}
               pdfOptions={pdfOptions}
               slideOptions={slideOptions}
               onSlideOptionsChange={setSlideOptions}
               onPdfOptionsChange={setPdfOptions}
+              epubOptions={epubOptions}
+              onEpubOptionsChange={setEpubOptions}
+              metadata={metadata}
+              onMetadataChange={setMetadata}
+              toc={toc}
+              onTocChange={setToc}
+              tocDepth={tocDepth}
+              onTocDepthChange={setTocDepth}
+              customCssName={customCssName}
+              onPickCustomCss={() => void pickCss()}
+              onClearCustomCss={() => {
+                setCustomCss(undefined)
+                setCustomCssName(undefined)
+              }}
+              outPattern={outPattern}
+              onOutPatternChange={setOutPattern}
+              tableCount={tableCount}
+              selectedTable={selectedTable}
+              onSelectedTableChange={setSelectedTable}
               documentTheme={documentTheme}
               onDocumentThemeChange={setDocumentTheme}
               renderedFormat={renderedFormat}
@@ -790,6 +969,7 @@ function App(): React.JSX.Element {
               inputs={controlInputs}
               restrictionLabel={restrictor}
               copyHidden={items.length > 1}
+              compact={editingItem !== null}
             />
             {items.length === 1 && (
               <div className="add-row">
@@ -841,15 +1021,24 @@ function App(): React.JSX.Element {
         {result && (
           <ResultView
             result={result}
+            ocrLanguage={ocrLanguage}
             onDone={() => {
               setResult(null)
               void checkDisk()
             }}
             onOcrRetry={retryWithOcr}
+            onPasswordRetry={retryWithPassword}
           />
         )}
         {batch && <BatchResults outDir={batch.outDir} rows={batch.rows} onRetry={retryRow} onDone={reset} />}
       </main>
+      {preview && (
+        <PreviewModal
+          preview={preview}
+          title={single?.label ?? 'Document'}
+          onClose={() => setPreview(null)}
+        />
+      )}
       {settingsOpen && (
         <SettingsDialog
           onClose={closeSettings}

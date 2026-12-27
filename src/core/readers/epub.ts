@@ -269,7 +269,19 @@ export async function readEpub(src: SourceInput): Promise<HubDocument> {
     throw new ConversionError('read-failed', `EPUB contains no readable chapters${detail}`)
   }
 
-  const title =
-    /<dc:title[^>]*>([^<]+)<\/dc:title>/i.exec(opf)?.[1]?.trim() || src.filename?.split(/[\\/]/).pop()
-  return { html: sections.join('\n'), title }
+  const dc = (tag: string): string | undefined =>
+    new RegExp(`<dc:${tag}\\b[^>]*>([^<]+)<\\/dc:${tag}>`, 'i').exec(opf)?.[1]?.trim() || undefined
+  const title = dc('title') || src.filename?.split(/[\\/]/).pop()
+  const author = dc('creator')
+  const docLanguage = dc('language')
+  const subject = dc('subject')
+  const date = dc('date')
+  return {
+    html: sections.join('\n'),
+    title,
+    ...(author ? { author } : {}),
+    ...(docLanguage ? { docLanguage } : {}),
+    ...(subject ? { subject } : {}),
+    ...(date ? { date } : {}),
+  }
 }

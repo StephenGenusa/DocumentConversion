@@ -58,7 +58,7 @@ export const RENDER_LIMITS = {
  * delimiters; the table targets have no place for a picture. Word and
  * Kindle (azw3) take no SVG, so they are drawn as PNG (renderedFormatFor).
  */
-const RENDER_TARGETS: ReadonlySet<TargetFormat> = new Set(['pdf', 'html', 'revealjs', 'epub', 'azw4', 'docx', 'azw3'])
+const RENDER_TARGETS: ReadonlySet<TargetFormat> = new Set(['pdf', 'html', 'revealjs', 'epub', 'azw4', 'docx', 'azw3', 'odt', 'png', 'jpg'])
 
 /** Whether `target` draws diagrams (true) or keeps them as source. */
 export function rendersBlocks(target: TargetFormat): boolean {
@@ -93,7 +93,7 @@ const DIAGRAM_BLOCK_SOURCE = /<pre><code class="language-(mermaid|dot)">([\s\S]*
  * from pasted HTML, so diagrams are drawn as PNG and the document's own SVG
  * images get PNG copies, whatever was chosen for an HTML file.
  */
-export const FOR_PASTING = { renderedFormat: 'png', svgImagesAsPng: true } as const
+export const FOR_PASTING = { renderedFormat: 'png', svgImagesAsPng: true, inlineCodeStyles: true } as const
 
 export interface DrawContext {
   renderBlocks?: RenderBlocks

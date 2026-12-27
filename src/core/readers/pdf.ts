@@ -1,5 +1,6 @@
-import type { HubDocument, SourceInput } from '../types'
+import type { HubDocument, ReadContext, SourceInput } from '../types'
 import { ConversionError } from '../errors'
+import { parsePageRanges } from '../pdf-pages'
 import { groupIntoRows, inferColumns, inferGrid, type PositionedText } from '../grid-infer'
 import { looksLikeHeader, rowsToHtmlTable } from './csv'
 
@@ -1133,21 +1134,45 @@ export async function extractPdfPageLines(src: SourceInput): Promise<PdfLine[][]
   return extractPdfLines(src)
 }
 
+/** Classify a pdfjs PasswordException into a typed ConversionError. */
+export function classifyPdfError(err: unknown): ConversionError | null {
+  const e = err as { name?: string; code?: number; message?: string } | null
+  if (!e || typeof e !== 'object') return null
+  if (e.name === 'PasswordException') {
+    if (e.code === 2 || /incorrect/i.test(e.message ?? '')) {
+      return new ConversionError('wrong-password', 'The password for this PDF is incorrect.')
+    }
+    return new ConversionError('password-required', 'This PDF is password-protected. Enter the password to convert it.')
+  }
+  return null
+}
+
 interface PdfPage {
   lines: PdfLine[]
   images: PdfImage[]
 }
 
-async function extractPdfPages(src: SourceInput, withImages: boolean): Promise<PdfPage[]> {
+interface PdfExtracted {
+  pages: PdfPage[]
+  meta: { title?: string; author?: string; subject?: string }
+}
+
+async function extractPdfPages(src: SourceInput, withImages: boolean, ctx?: ReadContext): Promise<PdfExtracted> {
   await ensureCanvasGlobals()
   const { loadPdfjs } = await import('../pdfjs-loader')
   const pdfjs = await loadPdfjs()
-  const doc = await pdfjs.getDocument({
-    data: new Uint8Array(src.bytes),
-    // Keep decoded bitmaps as plain typed arrays; an ImageBitmap is unreadable
-    // outside a browser, and `page.objs` is where the pixels have to come from.
-    isOffscreenCanvasSupported: false,
-  }).promise
+  let doc: Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>
+  try {
+    doc = await pdfjs.getDocument({
+      data: new Uint8Array(src.bytes),
+      ...(ctx?.password ? { password: ctx.password } : {}),
+      // Keep decoded bitmaps as plain typed arrays; an ImageBitmap is unreadable
+      // outside a browser, and `page.objs` is where the pixels have to come from.
+      isOffscreenCanvasSupported: false,
+    }).promise
+  } catch (err) {
+    throw classifyPdfError(err) ?? err
+  }
   const OPS = pdfjs.OPS as unknown as Record<string, number>
   const ops: PageOps = {
     paint: new Set([OPS.paintImageXObject, OPS.paintJpegXObject].filter((n) => typeof n === 'number')),
@@ -1157,9 +1182,22 @@ async function extractPdfPages(src: SourceInput, withImages: boolean): Promise<P
     transform: OPS.transform,
   }
   const pages: PdfPage[] = []
+  const meta: PdfExtracted['meta'] = {}
   const imageCache = new Map<string, string>()
   try {
-    for (let i = 1; i <= doc.numPages; i++) {
+    try {
+      const m = (await doc.getMetadata()) as unknown as { info?: Record<string, unknown> } | null
+      if (typeof m?.info?.Title === 'string' && m.info.Title.trim()) meta.title = m.info.Title.trim()
+      if (typeof m?.info?.Author === 'string' && m.info.Author.trim()) meta.author = m.info.Author.trim()
+      if (typeof m?.info?.Subject === 'string' && m.info.Subject.trim()) meta.subject = m.info.Subject.trim()
+    } catch {
+      // Metadata is optional; ignore unreadable info dictionaries.
+    }
+    const pageIndices = ctx?.pages
+      ? parsePageRanges(ctx.pages, doc.numPages)
+      : Array.from({ length: doc.numPages }, (_, i) => i)
+    for (const idx of pageIndices) {
+      const i = idx + 1
       const page = await doc.getPage(i)
       const content = await page.getTextContent()
       let lines = itemsToLines(content.items as TextItemish[])
@@ -1187,11 +1225,11 @@ async function extractPdfPages(src: SourceInput, withImages: boolean): Promise<P
   } finally {
     await doc.cleanup()
   }
-  return pages
+  return { pages, meta }
 }
 
-async function extractPdfLines(src: SourceInput): Promise<PdfLine[][]> {
-  return (await extractPdfPages(src, false)).map((page) => page.lines)
+async function extractPdfLines(src: SourceInput, ctx?: ReadContext): Promise<PdfLine[][]> {
+  return (await extractPdfPages(src, false, ctx)).pages.map((page) => page.lines)
 }
 
 /** Plain text as lines with no geometry: table detection cannot run on these. */
@@ -1250,13 +1288,19 @@ export function pdfPagesToHub(sources: PdfPageSource[]): HubDocument {
   return { html }
 }
 
-export async function readPdf(src: SourceInput): Promise<HubDocument> {
-  const pages = await extractPdfPages(src, true)
+export async function readPdf(src: SourceInput, ctx?: ReadContext): Promise<HubDocument> {
+  const { pages, meta } = await extractPdfPages(src, true, ctx)
   if (pages.every((page) => page.lines.length === 0)) {
     throw new ConversionError(
       'scanned-pdf',
       'No extractable text found (this PDF looks scanned). Convert again with OCR to read it.',
     )
   }
-  return pdfPagesToHub(pages.map(({ lines, images }) => ({ kind: 'lines', lines, images })))
+  const hub = pdfPagesToHub(pages.map(({ lines, images }) => ({ kind: 'lines', lines, images })))
+  return {
+    ...hub,
+    ...(meta.title ? { title: meta.title } : {}),
+    ...(meta.author ? { author: meta.author } : {}),
+    ...(meta.subject ? { subject: meta.subject } : {}),
+  }
 }

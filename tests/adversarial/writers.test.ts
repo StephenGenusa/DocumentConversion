@@ -1111,18 +1111,18 @@ const sorted = (a: string[]) => [...a].sort()
 describe('allowedTargets / allowedMergeTargets', () => {
   it('a plain text input allows every target', () => {
     expect(sorted(allowedTargets([{ format: 'txt' }]))).toEqual(
-      sorted(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'csv', 'json', 'xlsx']),
+      sorted(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg', 'csv', 'json', 'xlsx']),
     )
   })
 
   it('image Embed → only docx/pdf/html', () => {
     expect(sorted(allowedTargets([{ format: 'image', imageMode: 'embed' }]))).toEqual(
-      sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4']),
+      sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg']),
     )
   })
 
   it('image with no explicit mode defaults to Embed restrictions', () => {
-    expect(sorted(allowedTargets([{ format: 'image' }]))).toEqual(sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4']))
+    expect(sorted(allowedTargets([{ format: 'image' }]))).toEqual(sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg']))
   })
 
   // Supersedes "image OCR → text targets but never csv/json/xlsx". That rule
@@ -1131,13 +1131,13 @@ describe('allowedTargets / allowedMergeTargets', () => {
   // to reach a spreadsheet. See src/core/target-validity.ts.
   it('image OCR → every target, table targets included', () => {
     const t = allowedTargets([{ format: 'image', imageMode: 'ocr' }])
-    expect(sorted(t)).toEqual(sorted(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'csv', 'json', 'xlsx']))
+    expect(sorted(t)).toEqual(sorted(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg', 'csv', 'json', 'xlsx']))
     for (const table of ['csv', 'json', 'xlsx']) expect(t).toContain(table)
   })
 
   it('validity is the intersection across inputs', () => {
     expect(sorted(allowedTargets([{ format: 'txt' }, { format: 'image', imageMode: 'embed' }]))).toEqual(
-      sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4']),
+      sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg']),
     )
     expect(
       sorted(
@@ -1146,7 +1146,7 @@ describe('allowedTargets / allowedMergeTargets', () => {
           { format: 'image', imageMode: 'embed' },
         ]),
       ),
-    ).toEqual(sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4']))
+    ).toEqual(sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg']))
   })
 
   it('with no inputs loaded nothing is convertible', () => {
@@ -1164,6 +1164,9 @@ describe('allowedTargets / allowedMergeTargets', () => {
       'revealjs',
       'azw3',
       'azw4',
+      'odt',
+      'png',
+      'jpg',
       'csv',
       'json',
       'xlsx',
@@ -1172,12 +1175,12 @@ describe('allowedTargets / allowedMergeTargets', () => {
 
   it('merge excludes ALL table targets', () => {
     const t = allowedMergeTargets([{ format: 'txt' }, { format: 'docx' }])
-    expect(sorted(t)).toEqual(sorted(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4']))
+    expect(sorted(t)).toEqual(sorted(['txt', 'md', 'docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg']))
   })
 
   it('merge with an embedded image → docx/pdf/html only', () => {
     expect(sorted(allowedMergeTargets([{ format: 'txt' }, { format: 'image', imageMode: 'embed' }]))).toEqual(
-      sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4']),
+      sorted(['docx', 'pdf', 'html', 'epub', 'revealjs', 'azw3', 'azw4', 'odt', 'png', 'jpg']),
     )
   })
 

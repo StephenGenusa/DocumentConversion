@@ -19,9 +19,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SUMMARY =
-  'Local document converter: 31 input formats to 12 outputs (PDF, Word, Markdown, HTML, EPUB, ' +
-  'Kindle AZW3/AZW4, reveal.js slides, plain text and CSV/JSON/Excel table extracts), plus the ' +
-  'clipboard and web pages. Nothing is uploaded anywhere.'
+  'Local document converter: 31 input formats to 15 outputs (PDF, Word, ODT, Markdown, HTML, EPUB, ' +
+  'Kindle AZW3/AZW4, reveal.js slides, plain text, PNG/JPG page images, and CSV/JSON/Excel table ' +
+  'extracts), plus the clipboard and web pages. Nothing is uploaded anywhere.'
 const REPO = 'https://github.com/StephenGenusa/DocumentConversion'
 
 const version = process.argv[2]?.replace(/^v/, '')
